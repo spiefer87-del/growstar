@@ -7,7 +7,9 @@ from core.runtime import resolve_runtime
 from core.profile import get_profile
 from core.ramp import get_ramped_target
 from core.light_sun import calculate_light_sun_state
-from core.helpers import minutes_now, in_time_window
+from core.helpers import (
+    in_time_window, minutes_now, schedule_minute,
+)
 from core.actuators import (
     set_device,
     set_heating,
@@ -272,7 +274,7 @@ def control_light_profile(runtime=None):
     cfg = rt.config
     st = rt.state
 
-    now_min = minutes_now()
+    now_min = schedule_minute(cfg) if cfg.get("DST_KEEP_NIGHT_DURATION", 0) else minutes_now()
     day_start = int(cfg.get("DAY_START_MIN", 360))
     night_start = int(cfg.get("NIGHT_START_MIN", 1320))
 

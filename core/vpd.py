@@ -11,7 +11,7 @@ from copy import deepcopy
 import math
 
 from core.config import migrate_vpd_phase_config
-from core.helpers import calculate_vpd, minutes_now
+from core.helpers import calculate_vpd, minutes_now, schedule_minute
 from core.runtime import resolve_runtime
 
 
@@ -240,7 +240,10 @@ def calculate_vpd_schedule(settings, cfg, profile, *, now_min=None):
 
     duration = max(0, min(1440, int(cfg.get("RAMP_DURATION_MIN", 0) or 0)))
     enabled = bool(cfg.get("RAMP_ENABLED", 0)) and duration > 0
-    current_minute = minutes_now() if now_min is None else float(now_min) % 1440.0
+    current_minute = (
+        (schedule_minute(cfg) if cfg.get("DST_KEEP_NIGHT_DURATION", 0) else minutes_now())
+        if now_min is None else float(now_min) % 1440.0
+    )
     day_start = int(cfg.get("DAY_START_MIN", 0)) % 1440
     night_start = int(cfg.get("NIGHT_START_MIN", 0)) % 1440
 

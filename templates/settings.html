@@ -283,6 +283,11 @@ button:disabled{opacity:.48;cursor:not-allowed}
             <div id="lighting-duration" class="lighting-duration">
                 💡 Beleuchtungsdauer: <strong>--</strong>
             </div>
+            <div class="field">
+                <label for="DST_KEEP_NIGHT_DURATION">Festen 24-Stunden-Zyklus verwenden</label>
+                <input type="checkbox" id="DST_KEEP_NIGHT_DURATION">
+            </div>
+            <p class="help-copy">Aus: Beide Startzeiten bleiben an der Ortszeit; bei der Zeitumstellung wird eine Phase um eine Stunde länger oder kürzer. Ein: Tag und Nacht behalten ihre eingestellten Dauern. Die Uhrzeiten beim Einschalten oder Ändern der Zeiten sind der Ausgangspunkt; nach der Zeitumstellung verschieben sich beide Startzeiten um eine Stunde.</p>
         </div>
 
         <div class="card" data-settings-panel="classic" data-settings-accordion data-accordion-title="🌡️ Temperatur">
@@ -1515,6 +1520,7 @@ async function load({successMessage=""}={}){
 
         el("DAY_START_TIME").value = minToTime(c.DAY_START_MIN);
         el("NIGHT_START_TIME").value = minToTime(c.NIGHT_START_MIN);
+        el("DST_KEEP_NIGHT_DURATION").checked = !!c.DST_KEEP_NIGHT_DURATION;
         el("RAMP_ENABLED").checked = !!c.RAMP_ENABLED;
         el("LIGHT_SUN_ENABLED").checked =
             lightSunAvailable && !!c.LIGHT_SUN_ENABLED;
@@ -1613,6 +1619,7 @@ async function save(){
         MAX_HUM:num("MAX_HUM"),
         DAY_START_MIN:timeToMin(el("DAY_START_TIME").value),
         NIGHT_START_MIN:timeToMin(el("NIGHT_START_TIME").value),
+        DST_KEEP_NIGHT_DURATION:el("DST_KEEP_NIGHT_DURATION").checked ? 1 : 0,
         RAMP_ENABLED:el("RAMP_ENABLED").checked ? 1 : 0,
         RAMP_DURATION_MIN:num("RAMP_DURATION_MIN"),
         VPD_CONTROL_MODE:el("VPD_CONTROL_MODE").value,

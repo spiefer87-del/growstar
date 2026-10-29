@@ -64,6 +64,10 @@ DEFAULT_CONFIG = {
     # ================= PROFIL =================
     "DAY_START_MIN": 360,
     "NIGHT_START_MIN": 1320,
+    # 0 = feste Uhrzeiten; 1 = durchgehend gleich lange Tag-/Nacht-Intervalle.
+    # Der UTC-Offset beim Einschalten ist die persistierte Zeitbasis.
+    "DST_KEEP_NIGHT_DURATION": 0,
+    "DST_ANCHOR_OFFSET_MIN": None,
 
     "DAY_TEMP": 24.0,
     "DAY_TEMP_TOL": 1.0,

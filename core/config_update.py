@@ -12,6 +12,7 @@ from core.environment_limits import validate_environment_limits
 from core.profile import get_active_profile
 from core.ramp import resync_active_ramp, stop_ramp
 from core.runtime import resolve_runtime
+from core.helpers import local_utc_offset_min
 from core.vpd import reset_vpd_control, validate_vpd_environment_alignment
 
 
@@ -24,6 +25,7 @@ _NESTED_DEVICE_KEYS = {
 _INTEGER_KEYS = {
     "DAY_START_MIN",
     "NIGHT_START_MIN",
+    "DST_KEEP_NIGHT_DURATION",
     "RAMP_DURATION_MIN",
     "RAMP_ENABLED",
     "LIGHT_SUN_ENABLED",
@@ -121,6 +123,8 @@ def apply_config_patch(data, runtime=None):
     # Felder senden. Sie werden atomar auf Tag und Nacht gespiegelt. Neue
     # phasenbezogene Felder haben Vorrang, falls beide Schemas vorkommen.
     incoming = deepcopy(data)
+    if "DST_ANCHOR_OFFSET_MIN" in incoming:
+        raise ValueError("Die Zeitbasis wird beim Einschalten automatisch gespeichert")
     migrate_vpd_phase_config(incoming, remove_legacy=True)
 
     rt = resolve_runtime(runtime)
@@ -176,6 +180,16 @@ def apply_config_patch(data, runtime=None):
 
         working[key] = _coerce_scalar(key, value)
 
+    if working.get("DST_KEEP_NIGHT_DURATION", 0) and (
+        not cfg.get("DST_KEEP_NIGHT_DURATION", 0)
+        or working.get("DST_ANCHOR_OFFSET_MIN") is None
+        or any(
+            key in incoming and working.get(key) != cfg.get(key)
+            for key in ("DAY_START_MIN", "NIGHT_START_MIN")
+        )
+    ):
+        working["DST_ANCHOR_OFFSET_MIN"] = local_utc_offset_min()
+
     if any(
         key.startswith("VPD_")
         for key in incoming
@@ -203,6 +217,8 @@ def apply_config_patch(data, runtime=None):
     }
 
     # Phase 4V.2: Klima-/Alarmgrenzen werden VOR dem Commit validiert.
+    if working.get("DST_KEEP_NIGHT_DURATION", 0) not in (0, 1):
+        raise ValueError("DST_KEEP_NIGHT_DURATION muss 0 oder 1 sein")
     validate_environment_limits(working)
     vpd_validation = deepcopy(DEFAULT_CONFIG)
     vpd_validation.update(working)
@@ -223,6 +239,7 @@ def apply_config_patch(data, runtime=None):
             "NIGHT_TEMP",
             "DAY_START_MIN",
             "NIGHT_START_MIN",
+            "DST_KEEP_NIGHT_DURATION",
             "RAMP_DURATION_MIN",
         }):
             # Ein einziger, phasenbewusster Neustart übernimmt Ziel und Ende.
@@ -237,6 +254,7 @@ def apply_config_patch(data, runtime=None):
     vpd_schedule_changed = changed_keys.intersection({
         "DAY_START_MIN",
         "NIGHT_START_MIN",
+        "DST_KEEP_NIGHT_DURATION",
         "RAMP_ENABLED",
         "RAMP_DURATION_MIN",
     })

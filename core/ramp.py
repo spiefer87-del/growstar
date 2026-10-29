@@ -4,11 +4,16 @@ import time
 import datetime
 
 from core.runtime import resolve_runtime
-from core.helpers import in_time_window, minutes_now
+from core.helpers import (
+    in_time_window, minutes_now,
+    next_schedule_timestamp, schedule_day_key, schedule_minute,
+)
 from core.profile import get_profile
 
 
-def get_ramp_end_timestamp(end_min):
+def get_ramp_end_timestamp(end_min, runtime=None):
+    if runtime is not None and runtime.config.get("DST_KEEP_NIGHT_DURATION", 0):
+        return next_schedule_timestamp(runtime.config, end_min)
     now = datetime.datetime.now()
 
     end_dt = now.replace(
@@ -31,7 +36,7 @@ def _restart_ramp(current_temp, target_temp, end_min, runtime=None):
     st = rt.state
 
     st.ramp_start_ts = time.time()
-    st.ramp_end_ts = get_ramp_end_timestamp(end_min)
+    st.ramp_end_ts = get_ramp_end_timestamp(end_min, runtime=rt)
 
     st.ramp_start_temp = float(current_temp)
     st.ramp_target_temp = float(target_temp)
@@ -54,7 +59,7 @@ def start_ramp(start_temp, target_temp, end_min, runtime=None):
 
     st.ramp_active = True
     st.ramp_start_ts = now
-    st.ramp_end_ts = get_ramp_end_timestamp(end_min)
+    st.ramp_end_ts = get_ramp_end_timestamp(end_min, runtime=rt)
     st.ramp_start_temp = float(start_temp)
     st.ramp_target_temp = float(target_temp)
 
@@ -130,7 +135,7 @@ def _active_ramp_destination(runtime=None):
     kind = str(getattr(st, "last_ramp_trigger_type", "") or "").lower()
 
     if kind not in {"morning", "evening"}:
-        now_min = minutes_now()
+        now_min = schedule_minute(cfg) if cfg.get("DST_KEEP_NIGHT_DURATION", 0) else minutes_now()
         duration = max(0, int(cfg.get("RAMP_DURATION_MIN", 0)))
         morning_start = get_morning_ramp_start(runtime=rt)
         morning_end = get_morning_ramp_end(runtime=rt)
@@ -267,8 +272,8 @@ def check_ramp_schedule(runtime=None):
     if st.ramp_active:
         return
 
-    now_min = minutes_now()
-    today = datetime.date.today().isoformat()
+    now_min = schedule_minute(cfg) if cfg.get("DST_KEEP_NIGHT_DURATION", 0) else minutes_now()
+    today = schedule_day_key(cfg) if cfg.get("DST_KEEP_NIGHT_DURATION", 0) else datetime.date.today().isoformat()
 
     night_start = int(cfg["NIGHT_START_MIN"])
 
