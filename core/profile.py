@@ -20,7 +20,6 @@ from core.helpers import (
     calculate_vpd,
     minutes_now,
     is_night,
-    local_utc_offset_min,
     schedule_minute,
 )
 
@@ -113,7 +112,6 @@ PROFILE_SETTING_KEYS = (
     "NIGHT_HUM_TOL",
     "DAY_START_MIN",
     "NIGHT_START_MIN",
-    "DST_KEEP_NIGHT_DURATION",
     "RAMP_ENABLED",
     "RAMP_DURATION_MIN",
     "LIGHT_SUN_ENABLED",
@@ -126,7 +124,6 @@ PROFILE_SETTING_KEYS = (
 PROFILE_COMPATIBILITY_DEFAULTS = {
     key: deepcopy(DEFAULT_CONFIG[key])
     for key in (
-        "DST_KEEP_NIGHT_DURATION",
         "LIGHT_SUN_ENABLED",
         "LIGHT_SUNRISE_DURATION_MIN",
         "LIGHT_SUNSET_DURATION_MIN",
@@ -236,6 +233,7 @@ def normalize_profile_settings(data):
     # die später ergänzten Sonnen-/VPD-Felder senden. Die fehlenden VPD-Werte
     # werden aus genau diesem Profil abgeleitet, nicht aus einem fremden Preset.
     data = deepcopy(data)
+    data.pop("DST_KEEP_NIGHT_DURATION", None)  # Legacy clients: station setting wins.
     compatibility = _profile_compatibility_values(data)
     migrate_vpd_phase_config(data, remove_legacy=True)
     for key, default in compatibility.items():
@@ -309,11 +307,6 @@ def normalize_profile_settings(data):
         if not value.is_integer():
             raise ValueError(f"{key} muss eine ganze Minute sein")
         result[key] = int(_bounded(value, key, 0, 1439))
-
-    dst_setting = _finite_number(data, "DST_KEEP_NIGHT_DURATION")
-    if not dst_setting.is_integer() or int(dst_setting) not in {0, 1}:
-        raise ValueError("DST_KEEP_NIGHT_DURATION muss 0 oder 1 sein")
-    result["DST_KEEP_NIGHT_DURATION"] = int(dst_setting)
 
     ramp_enabled = _finite_number(data, "RAMP_ENABLED")
     if not ramp_enabled.is_integer() or int(ramp_enabled) not in {0, 1}:
@@ -436,6 +429,7 @@ def load_profiles():
         for name, settings in profiles.items():
             if not isinstance(settings, dict):
                 raise RuntimeError(f"Profil {name!r} ist kein JSON-Objekt")
+            settings.pop("DST_KEEP_NIGHT_DURATION", None)
             compatibility = _profile_compatibility_values(settings)
             migrate_vpd_phase_config(settings, remove_legacy=True)
             for key, default in compatibility.items():
@@ -612,15 +606,10 @@ def apply_profile(name, runtime=None):
     for legacy_key in VPD_LEGACY_SHARED_KEYS:
         cfg.pop(legacy_key, None)
 
-    previous_fixed_cycle = bool(cfg.get("DST_KEEP_NIGHT_DURATION", 0))
-    previous_times = (cfg.get("DAY_START_MIN"), cfg.get("NIGHT_START_MIN"))
+    # Time policy belongs to the station, including for legacy in-memory presets.
     for key, value in profile.items():
-        cfg[key] = deepcopy(value)
-    if cfg.get("DST_KEEP_NIGHT_DURATION", 0) and (
-        not previous_fixed_cycle or cfg.get("DST_ANCHOR_OFFSET_MIN") is None
-        or previous_times != (cfg.get("DAY_START_MIN"), cfg.get("NIGHT_START_MIN"))
-    ):
-        cfg["DST_ANCHOR_OFFSET_MIN"] = local_utc_offset_min()
+        if key not in {"DST_KEEP_NIGHT_DURATION", "DST_ANCHOR_OFFSET_MIN"}:
+            cfg[key] = deepcopy(value)
 
     # Die Auswahl selbst gehört zur Station. Nur für tent_1 spiegeln wir den
     # Namen zusätzlich in profiles.json, damit bestehende Legacy-Aufrufe und

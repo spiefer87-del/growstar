@@ -162,6 +162,17 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
                 <label class="toggle"><input class="js-enabled" type="checkbox" ${enabled ? "checked" : ""} ${disabledAttr}> Aktiv</label>
                 <label class="toggle"><input class="js-shadow" type="checkbox" ${shadow ? "checked" : ""} ${disabledAttr}> Shadow-Regelkreis</label>
             </div>
+            <section class="assignment-panel">
+                <h3>⏰ Sommer- und Winterzeit</h3>
+                <label class="toggle" style="padding:14px 0;align-items:center;gap:12px;font-weight:700">
+                    <input class="js-dst" type="checkbox" style="width:24px;height:24px;flex-shrink:0" ${!t.clockConfig?.DST_KEEP_NIGHT_DURATION ? "checked" : ""} ${CAN_CONFIGURE && t.clockConfig ? "" : "disabled"}>
+                    Sommer- und Winterzeit berücksichtigen
+                </label>
+                <p><strong>Ein:</strong> Die eingestellten Uhrzeiten bleiben gleich. Am Umstellungstag wird eine Phase eine Stunde länger oder kürzer.</p>
+                <p><strong>Aus:</strong> Tag und Nacht behalten ihre Dauer. Beide Schaltzeiten verschieben sich bei der Zeitumstellung gemeinsam um eine Stunde.</p>
+                <p>Gilt für diese Station, unabhängig vom Profil. Änderungen werden sofort gespeichert.</p>
+                <div class="sensor-status js-dst-status" role="status">${t.clockConfig ? "" : "Einstellung momentan nicht verfügbar."}</div>
+            </section>
             ${assignmentPanel(t)}
             ${isDefault ? '<div class="feedback">Default-Station bleibt LIVE.</div>' : ''}
             ${isLiveLike && !isDefault ? '<div class="feedback">LIVE/ARMING wird nur über die kontrollierte Transition geändert.</div>' : ''}
@@ -185,7 +196,14 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
         if(!stationRows.some(t=>t.id===selectedTentId))selectedTentId=stationRows.find(t=>t.id===defaultTentId)?.id||stationRows[0]?.id||"";
         switcher.innerHTML=stationRows.map(t=>`<option value="${esc(t.id)}" ${t.id===selectedTentId?'selected':''}>${esc(t.name||t.id)}</option>`).join("");
         const selected=stationRows.find(t=>t.id===selectedTentId);
-        if(selected?.runtime_loaded)await loadAssignments(selected);
+        if(selected?.runtime_loaded){
+            await loadAssignments(selected);
+            try{
+                const response=await fetch(`${API}/${encodeURIComponent(selected.id)}/config`,{cache:"no-store"});
+                const payload=await response.json();
+                selected.clockConfig=response.ok ? payload.config : null;
+            }catch(_){selected.clockConfig=null;}
+        }
         grid.innerHTML = selected ? card(selected, defaultTentId) : '<div class="card">Keine Stationen.</div>';
         bind();
         bindAssignments();
@@ -251,8 +269,28 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
         finally{select.disabled=!CAN_CONFIGURE||(isFallback&&!primary.value)}
     }
 
+    async function saveDst(input, cardEl){
+        const feedback=cardEl.querySelector(".js-dst-status");
+        const previous=!input.checked;
+        input.disabled=true;
+        status(feedback,"Speichere …",true);
+        try{
+            const response=await fetch(`${API}/${encodeURIComponent(cardEl.dataset.id)}/config`,{
+                method:"POST",headers:{"Content-Type":"application/json"},
+                body:JSON.stringify({DST_KEEP_NIGHT_DURATION:input.checked ? 0 : 1})
+            });
+            const result=await response.json();
+            if(!response.ok || result.success===false)throw new Error(result.message||result.error||"Speichern fehlgeschlagen");
+            const station=stationRows.find(t=>t.id===cardEl.dataset.id);
+            if(station)station.clockConfig=result.config;
+            status(feedback,"Für diese Station gespeichert.",true);
+        }catch(error){input.checked=previous;status(feedback,error.message,false);}
+        finally{input.disabled=!CAN_CONFIGURE;}
+    }
+
     function bind(){
         grid.querySelectorAll(".card[data-id]").forEach(el => {
+            el.querySelector(".js-dst")?.addEventListener("change", event=>saveDst(event.target,el));
             const enabled = el.querySelector(".js-enabled");
             const shadow = el.querySelector(".js-shadow");
             if(enabled && shadow && !enabled.disabled){

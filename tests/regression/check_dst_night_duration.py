@@ -82,17 +82,9 @@ def check():
         assert local_utc_offset_min(stamp(2026, 10, 25, 6)) == 60
 
         profile = {key: DEFAULT_CONFIG[key] for key in PROFILE_SETTING_KEYS}
-        assert profile["DST_KEEP_NIGHT_DURATION"] == 0
-        assert normalize_profile_settings(profile)["DST_KEEP_NIGHT_DURATION"] == 0
+        assert "DST_KEEP_NIGHT_DURATION" not in profile
         profile["DST_KEEP_NIGHT_DURATION"] = 1
-        assert normalize_profile_settings(profile)["DST_KEEP_NIGHT_DURATION"] == 1
-        profile["DST_KEEP_NIGHT_DURATION"] = 2
-        try:
-            normalize_profile_settings(profile)
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("Ungültiger Zeitumstellungsmodus wurde gespeichert")
+        assert "DST_KEEP_NIGHT_DURATION" not in normalize_profile_settings(profile)
 
         runtime = TentRuntime(
             tent_id="tent_dst", name="DST", config=fixed,
