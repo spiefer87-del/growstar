@@ -1,0 +1,153 @@
+diff --git a/core/control.py b/core/control.py
+index 123b9a1..fd2f406 100644
+--- a/core/control.py
++++ b/core/control.py
+@@ -121,6 +121,24 @@ def evaluate_env_conditions(device, runtime=None):
+             regulating = bool(getattr(st, f"{device}_on", False))
+         else:
+             regulating = bool(getattr(rt, "shadow_outputs", {}).get(device))
++    elif device == "fan":
++        # Standby may also have Shelly power ON: it is not an active cycle.
++        powered = (
++            bool(getattr(st, "fan_on", False))
++            if getattr(rt, "control_enabled", True)
++            else bool(getattr(rt, "shadow_outputs", {}).get("fan"))
++        )
++        regulating = powered and st.live_state.get("fan_env_phase") == "regulation"
++
++    def needs_regulation(value, target, tolerance):
++        value, target, tolerance = float(value), float(target), float(tolerance)
++        if direction == "HIGH":
++            return value > target if regulating else (
++                value >= target + tolerance if device == "fan" and tolerance > 0 else value > target + tolerance
++            )
++        return value < target if regulating else (
++            value <= target - tolerance if device == "fan" and tolerance > 0 else value < target - tolerance
++        )
+ 
+     results = []
+ 
+@@ -130,10 +148,7 @@ def evaluate_env_conditions(device, runtime=None):
+         tol = st.live_state.get("temp_tol")
+ 
+         if None not in (temp, target, tol):
+-            if direction == "HIGH":
+-                results.append(temp > (target if regulating else target + tol))
+-            else:
+-                results.append(temp < (target if regulating else target - tol))
++            results.append(needs_regulation(temp, target, tol))
+ 
+     if use_hum:
+         hum = st.live_state.get("hum")
+@@ -141,10 +156,7 @@ def evaluate_env_conditions(device, runtime=None):
+         tol = st.live_state.get("hum_tol")
+ 
+         if None not in (hum, target, tol):
+-            if direction == "HIGH":
+-                results.append(hum > (target if regulating else target + tol))
+-            else:
+-                results.append(hum < (target if regulating else target - tol))
++            results.append(needs_regulation(hum, target, tol))
+ 
+     if not results:
+         return False
+@@ -160,6 +172,9 @@ def control_device(device, runtime=None):
+ 
+     mode = get_device_mode(device, runtime=rt)
+     params = get_device_params(device, runtime=rt)
++    if device == "fan" and (mode != "ENV" or vpd_manages_device(device, runtime=rt)):
++        # Manual/interval/VPD output must not become a classic ENV latch.
++        rt.state.live_state.pop("fan_env_phase", None)
+     if device == "heating" and (mode != "ENV" or vpd_manages_device(device, runtime=rt)):
+         rt.heating_predictive_state.clear()
+         observe_target(rt)
+@@ -455,25 +470,34 @@ def _env_inputs_ready(device, runtime=None):
+ 
+     if env_cfg.get("use_temp", False):
+         selected += 1
+-        if None in (
++        values = (
+             st.live_state.get("temp"),
+             st.live_state.get("temp_target"),
+             st.live_state.get("temp_tol"),
+-        ):
++        )
++        if (getattr(st, "temp_stale", False) or not _finite_env_values(values)):
+             return False
+ 
+     if env_cfg.get("use_hum", False):
+         selected += 1
+-        if None in (
++        values = (
+             st.live_state.get("hum"),
+             st.live_state.get("hum_target"),
+             st.live_state.get("hum_tol"),
+-        ):
++        )
++        if (getattr(st, "hum_stale", False) or not _finite_env_values(values)):
+             return False
+ 
+     return selected > 0
+ 
+ 
++def _finite_env_values(values):
++    try:
++        return all(math.isfinite(float(value)) for value in values) and float(values[2]) >= 0
++    except (TypeError, ValueError, OverflowError):
++        return False
++
++
+ def control_fan_env(runtime=None):
+     """ENV-Lüfterregelung mit optionaler Standby-Grundlüftung.
+ 
+@@ -497,13 +521,14 @@ def control_fan_env(runtime=None):
+     if not isinstance(env_cfg, dict):
+         env_cfg = {}
+ 
+-    should_run = evaluate_env_conditions("fan", runtime=rt)
++    inputs_ready = _env_inputs_ready("fan", runtime=rt)
++    should_run = inputs_ready and evaluate_env_conditions("fan", runtime=rt)
+ 
+     if should_run:
+         state_name = "env"
+         phase = "regulation"
+ 
+-    elif not _env_inputs_ready("fan", runtime=rt):
++    elif not inputs_ready:
+         state_name = "off"
+         phase = "sensor_unavailable"
+ 
+@@ -533,10 +558,33 @@ def control_fan_env(runtime=None):
+     with rt.state_lock:
+         st.live_state["fan_env_phase"] = phase
+ 
++    phase_label = {
++        "regulation": "Regelzyklus aktiv bis Sollwert",
++        "standby": "Kein Regelbedarf, Grundlüftung",
++        "off": "Kein Regelbedarf",
++        "sensor_unavailable": "Ausgewählter Sensorwert ungültig oder veraltet",
++        "standby_unavailable": "Grundlüftung nicht vollständig konfiguriert",
++    }[phase]
++    measurements = []
++    for selected, value_key, target_key, label, unit in (
++        ("use_hum", "hum", "hum_target", "Feuchte", "%"),
++        ("use_temp", "temp", "temp_target", "Temperatur", "°C"),
++    ):
++        if env_cfg.get(selected):
++            measurements.append(
++                f"{label} {st.live_state.get(value_key)} {unit} / "
++                f"Soll {st.live_state.get(target_key)} {unit}"
++            )
++
+     apply_device_state(
+         "fan",
+         resolve_control_state(params, state_name),
+         runtime=rt,
++        reason=(
++            f"ENV Abluft: {phase_label}; "
++            f"{'; '.join(measurements)}; "
++            f"Logik {env_cfg.get('logic', 'OR')}"
++        ),
+     )
+ 
+ 

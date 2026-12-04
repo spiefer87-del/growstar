@@ -1,0 +1,24 @@
+Growstar 3.17.55 – Abluft-Hysterese
+Basis: spiefer87-del/growstar main, Commit 9c41409a5f25e5010b603072a5daf25c64fe3a77.
+
+Fehler: evaluate_env_conditions hat den Lüfter vom bisherigen Hysterese-Merker ausgeschlossen. control_fan_env wertete dadurch in jedem Zyklus erneut nur Soll + Toleranz aus.
+Fix: Ein bestätigter aktiver ENV-Regelzyklus läuft bis zum aktuellen Sollwert weiter. Beispiel: Start ab 65 %, weiter bei 64,9/64/62,1 %, Ende bei <=62 %. Grundlüftung (Standby) gilt nicht als aktiver Regelzyklus.
+Fehlende, unendliche, NaN oder veraltete ausgewählte Messwerte sperren die normale Abluftregelung. Schutzbarrieren im Aktorpfad bleiben maßgeblich. Temperatur und Feuchte folgen weiterhin der gespeicherten OR-/AND-Auswahl; VPD-AUTO wird nicht durch diese klassische Regelung ersetzt. Für reine Feuchteregelung: Luftfeuchtigkeit aktiv, Richtung HIGH; zusätzliche Bedingungen bewusst prüfen.
+Neue Schaltereignisse nennen den Regelgrund und die ausgewählten Mess-/Sollwerte. Alte Kurzzyklus-Hinweise werden nicht gelöscht und können im historischen Auswertungsfenster noch erscheinen. Auch fachlich korrekte Zyklen können kürzer als drei Minuten sein.
+
+Installation: ZIP-Datei in /home/pi5/growstar ablegen. Dort:
+
+cd /home/pi5/growstar
+cp core/control.py core/control.py.pre-3.17.55
+unzip -o Growstar_3.17.55_ABLUFT-HYSTERESE.1.zip
+python3 tests/regression/check_fan_env_hysteresis.py
+sudo systemctl restart growstar
+sudo systemctl status growstar --no-pager -l
+
+Keine config.json, profiles.json oder Datenbank enthalten. Vorhandene Sollwerte bleiben erhalten.
+Rückkehr zur Sicherung bei Bedarf:
+cp core/control.py.pre-3.17.55 core/control.py
+sudo systemctl restart growstar
+
+Nach Installation: kontrollieren, dass die Abluft bei 65 % startet und oberhalb 62 % weiterläuft; bei <=62 % AUS oder konfigurierte Grundlüftung. Bei Abweichung die neuen Schaltereignisse mit Begründung prüfen.
+Lokal geprüft: neue Abluft-Hysterese, Be-/Entfeuchter-Hysterese, Lüfter-Standby, VPD-Regelung, Release-Loader und Python-Kompilierung. Keine Live-Hardwareprüfung.
