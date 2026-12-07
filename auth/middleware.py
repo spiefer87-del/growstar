@@ -12,6 +12,7 @@ from flask import (
 )
 from markupsafe import escape
 
+from .app_preferences import read_app_preferences
 from .csrf import csrf_token, validate_request_csrf
 from .database import PERMISSIONS, load_user, write_audit
 from .policy import permission_requirement
@@ -260,6 +261,7 @@ def install_auth(app):
 
         return {
             "current_user": current_user,
+            "app_preferences": read_app_preferences(current_user),
             "csrf_token": csrf_token,
             "has_permission": has_permission,
             "has_any_permission": has_any_permission,

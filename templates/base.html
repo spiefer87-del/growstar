@@ -7,12 +7,13 @@
     <title>{% block title %}Growstar{% endblock %}</title>
 
     <link rel="stylesheet" href="{{ url_for('static', filename='css/growstar-app-shell.css') }}?v=3.16.18-shell4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app-preferences.css') }}?v=3.18.5">
     <script data-growstar-feedback src="{{ url_for('static', filename='js/growstar-feedback.js') }}"></script>
     <script data-growstar-setpoint-stepper src="{{ url_for('static', filename='js/device-setpoint-stepper.js') }}?v=3.12.4-ui5" defer></script>
     <script data-growstar-app-shell src="{{ url_for('static', filename='js/growstar-app-shell.js') }}?v=3.13.2-shell3" defer></script>
     {% block head %}{% endblock %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}"{% if current_user and app_preferences is defined %} data-app-background="{{ app_preferences.background }}"{% endif %}>
 {% if current_user %}
 {% set growstar_endpoint = request.endpoint or '' %}
 {% set growstar_photo_endpoints = ['plant_photo_manager', 'plant_photo_new', 'plant_photo_file', 'plant_photo_remove', 'batch_photo_new', 'batch_photo_file', 'batch_photo_remove'] %}
@@ -28,7 +29,7 @@
     'watchdog_system_data', 'grow_control_setup', 'grow_control_restart_policy',
     'system_network_page', 'growstar_notifications_page',
     'grow_control_sensors_dashboard', 'grow_control_tent_sensors',
-    'grow_control_design', 'grow_control_tent_design', 'design_page'
+    'grow_control_design', 'grow_control_tent_design', 'design_page', 'app_preferences_page'
 ] %}
 {% set growstar_settings_active = growstar_endpoint in growstar_settings_endpoints %}
 {% set growstar_plants_active = not growstar_media_active and (
@@ -180,25 +181,29 @@
         </section>
         {% endif %}
 
-        {% if has_any_permission('hardware.view', 'settings.view') %}
+        {% set can_open_settings_overview = has_any_permission('hardware.view', 'settings.view') %}
         <section class="growstar-nav-section growstar-nav-module growstar-nav-section-settings">
             <div class="growstar-nav-section-title">Einstellungen</div>
             <div class="growstar-nav-group {% if growstar_settings_active %}is-expanded{% endif %}" data-growstar-nav-group>
                 <div class="growstar-nav-group-row {% if growstar_settings_active %}active{% endif %}">
                     <button class="growstar-nav-group-toggle" type="button" data-growstar-nav-group-toggle aria-expanded="{{ 'true' if growstar_settings_active else 'false' }}" aria-controls="growstar-settings-submenu" aria-label="Einstellungen ein- oder ausklappen"><span aria-hidden="true">⌄</span></button>
-                    <a class="growstar-nav-group-main" href="{{ url_for('hardware_management_dashboard') }}">
+                    <a class="growstar-nav-group-main" href="{{ url_for('hardware_management_dashboard' if can_open_settings_overview else 'app_preferences_page') }}">
                         <span class="growstar-nav-icon">⚙️</span>
-                        <span class="growstar-nav-copy"><strong>Einstellungen</strong><small>App, Netzwerk &amp; Hardware</small></span>
+                        <span class="growstar-nav-copy"><strong>Einstellungen</strong><small>{{ 'App, Netzwerk & Hardware' if can_open_settings_overview else 'App & Dashboard' }}</small></span>
                     </a>
                 </div>
                 <div id="growstar-settings-submenu" class="growstar-nav-submenu" data-growstar-nav-submenu {% if not growstar_settings_active %}hidden{% endif %}>
+                    {% if can_open_settings_overview %}
                     <a class="{% if growstar_endpoint == 'hardware_management_dashboard' %}active{% endif %}" href="{{ url_for('hardware_management_dashboard') }}"><span>Übersicht</span><small>Alle Einstellungen</small></a>
-                    {% if has_permission('settings.view') %}
+                    {% endif %}
                     <div class="growstar-nav-submenu-label">App &amp; Dashboard</div>
+                    <a class="{% if growstar_endpoint == 'app_preferences_page' %}active{% endif %}" href="{{ url_for('app_preferences_page') }}"><span>App-Einstellungen</span><small>Farbe &amp; Kachelaktionen</small></a>
+                    {% if has_permission('settings.view') %}
                     <a class="{% if growstar_endpoint in ['grow_control_design', 'grow_control_tent_design', 'design_page'] %}active{% endif %}" href="{{ url_for('grow_control_design') }}"><span>Dashboard-Design</span><small>Kacheln &amp; Reihenfolge</small></a>
                     <div class="growstar-nav-submenu-label">Netzwerk</div>
                     <a class="{% if growstar_endpoint == 'system_network_page' %}active{% endif %}" href="{{ url_for('system_network_page') }}"><span>Netzwerk</span><small>LAN, WLAN &amp; IP</small></a>
                     {% endif %}
+                    {% if can_open_settings_overview %}
                     <div class="growstar-nav-submenu-label">Stationen &amp; Hardware</div>
                     {% if has_permission('settings.view') %}
                     <a class="{% if growstar_endpoint in ['grow_control_setup', 'grow_control_restart_policy'] %}active{% endif %}" href="{{ url_for('grow_control_setup') }}"><span>Grow Station Setup</span><small>Stationen &amp; Neustart</small></a>
@@ -216,10 +221,10 @@
                     {% if has_permission('settings.view') %}
                     <a class="{% if growstar_endpoint == 'growstar_notifications_page' %}active{% endif %}" href="{{ url_for('growstar_notifications_page') }}"><span>Alarme</span><small>Telegram &amp; Meldungen</small></a>
                     {% endif %}
+                    {% endif %}
                 </div>
             </div>
         </section>
-        {% endif %}
 
         {% if has_any_permission('users.view', 'users.manage', 'roles.view', 'roles.manage', 'audit.view') %}
         <section class="growstar-nav-section growstar-nav-module growstar-nav-admin">

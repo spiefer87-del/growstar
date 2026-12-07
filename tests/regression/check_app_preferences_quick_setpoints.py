@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Exercise account preferences and station setpoints via the real Flask routes."""
+
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import patch
+import os
+import sys
+import threading
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from flask import Flask, url_for
+from werkzeug.routing import BuildError
+
+import db
+from auth.database import assign_role, create_user, get_user_by_id, init_auth_db
+from auth.middleware import install_auth
+from core.config import DEFAULT_CONFIG
+from core.runtime import TentRuntime
+from routes import auth, dashboard, tents
+
+
+def make_app():
+    app = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=str(ROOT / "static"))
+    app.config.update(SECRET_KEY="test-only-key", TESTING=True)
+    auth.register(app)
+    dashboard.register(app)
+    tents.register(app)
+    install_auth(app)
+
+    def template_url(endpoint, **kwargs):
+        # Unrelated menu destinations are registered by other modules in production.
+        try:
+            return url_for(endpoint, **kwargs)
+        except BuildError:
+            assert endpoint not in {
+                "app_preferences_page", "api_tent_quick_setpoints", "hardware_management_dashboard",
+                "grow_control_tent_temperature", "grow_control_tent_humidity",
+            }
+            return "/fixture/" + endpoint
+
+    app.jinja_env.globals["url_for"] = template_url
+    return app
+
+
+def sign_in(app, user_id):
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session.update(user_id=user_id, session_version=1, _csrf_token="test-csrf")
+    return client
+
+
+def station(identifier, name):
+    saved = []
+    cfg = deepcopy(DEFAULT_CONFIG)
+    cfg.update(ACTIVE_PROFILE="Vegetation", VPD_CONTROL_MODE="OFF")
+    rt = TentRuntime(identifier, name, SimpleNamespace(ramp_active=False, live_state={}),
+                     cfg, threading.RLock(), _save_config_callback=lambda current: saved.append(deepcopy(current)))
+    return rt, saved
+
+
+def main():
+    with TemporaryDirectory() as work, patch.object(db, "DB_FILE", str(Path(work) / "test.db")):
+        init_auth_db()
+        editor_id = create_user("editor", "Editor", "unused")
+        reader_id = create_user("reader", "Reader", "unused")
+        assign_role(editor_id, "Manager")
+        assign_role(reader_id, "Viewer")
+        # Start from the previous schema with existing accounts and role assignments.
+        connection = db.get_db()
+        connection.execute("ALTER TABLE users DROP COLUMN app_preferences")
+        connection.commit()
+        connection.close()
+        init_auth_db()
+        init_auth_db()
+        assert get_user_by_id(editor_id)["app_preferences"] == "{}"
+
+        app = make_app()
+        editor, reader = sign_in(app, editor_id), sign_in(app, reader_id)
+        anonymous = app.test_client()
+        settings_url = "/account/app"
+        station_url = "/grow-control/tents/tent_2"
+        api_url = "/api/tents/tent_2/quick-setpoints"
+        prefs = {"background": "forest", "temperature_action": "quick", "humidity_action": "chart"}
+        hdr = {"X-CSRF-Token": "test-csrf"}
+        assert anonymous.get(settings_url).status_code == 302
+        assert anonymous.get(api_url).status_code == 401
+        assert editor.post(settings_url, data=prefs).status_code == 400
+        assert editor.post(settings_url, data=dict(prefs, csrf_token="test-csrf", background="other")).status_code == 400
+        assert editor.post(settings_url, data=dict(prefs, csrf_token="test-csrf", user_id=reader_id)).status_code == 303
+        assert 'data-app-background="forest"' in sign_in(app, editor_id).get(settings_url).text
+        assert 'data-app-background="standard"' in reader.get(settings_url).text
+        # Preferences can be set by accounts without any administrative permissions.
+        plain = sign_in(app, create_user("plain", "Plain", "unused"))
+        assert plain.get(settings_url).status_code == 200
+        assert plain.post(settings_url, data=dict(prefs, csrf_token="test-csrf")).status_code == 303
+        assert reader.post(settings_url, data=dict(prefs, csrf_token="test-csrf")).status_code == 303
+        print("✅ Bestehende Konten migriert, persönliche Auswahl gespeichert, Rollen und CSRF geprüft")
+
+        one, writes_one = station("tent_1", "Zelt 1")
+        two, writes_two = station("tent_2", "Zelt 2")
+        runtimes = {one.tent_id: one, two.tent_id: two}
+        manager = SimpleNamespace(get=lambda tent: {"name": runtimes[tent].name} if tent in runtimes else None,
+                                  default_tent_id=lambda: "tent_1")
+        with patch.object(tents, "tent_manager", manager), patch.object(dashboard, "tent_manager", manager), \
+             patch.object(tents, "get_runtime", side_effect=runtimes.__getitem__), \
+             patch.object(dashboard, "growcam_for_tent", return_value=None), \
+             patch.object(tents, "enqueue_setting_change_event") as log:
+            dash = editor.get(station_url)
+            assert dash.status_code == 200
+            assert 'data-quick-setpoint="temp"' in dash.text and 'data-quick-setpoint="hum"' not in dash.text
+            assert 'data-quick-setpoint=' not in reader.get(station_url).text
+            assert f'href="{station_url}/humidity"' in dash.text
+            snapshot = editor.get(api_url).get_json()
+            assert snapshot['values']['DAY_TEMP'] == two.config['DAY_TEMP']
+            value = two.config['DAY_TEMP'] + 0.5
+            body = {"values": {"DAY_TEMP": value}, "before": {"DAY_TEMP": two.config['DAY_TEMP']},
+                    "profile": snapshot['profile']}
+            assert editor.post(api_url, json=body).status_code == 400
+            assert reader.post(api_url, json=body, headers=hdr).status_code == 403
+            assert editor.post(api_url, json=dict(body, values={"MIN_TEMP": 0}), headers=hdr).status_code == 400
+            for invalid in [True, "25", None, float("nan"), two.config['MAX_TEMP'] + 1]:
+                assert editor.post(api_url, json=dict(body, values={"DAY_TEMP": invalid}), headers=hdr).status_code == 400
+            assert editor.post(api_url, json=dict(body, profile="Anderes Profil"), headers=hdr).status_code == 409
+            assert not writes_two
+            saved = editor.post(api_url, json=body, headers=hdr)
+            assert saved.status_code == 200, saved.text
+            assert saved.get_json()['changed_keys'] == ['DAY_TEMP']
+            assert writes_two == [dict(one.config, DAY_TEMP=value)] and not writes_one
+            assert log.call_args.kwargs['station_id'] == 'tent_2'
+            assert editor.post(api_url, json=body, headers=hdr).status_code == 409
+            assert len(writes_two) == 1
+
+            fixture_dir = os.environ.get("GROWSTAR_QUICK_FIXTURES")
+            if fixture_dir:
+                Path(fixture_dir, 'station.html').write_text(dash.text, encoding='utf-8')
+                Path(fixture_dir, 'preferences.html').write_text(editor.get(settings_url).text, encoding='utf-8')
+                assert editor.post(settings_url, data=dict(prefs, csrf_token="test-csrf", humidity_action="quick")).status_code == 303
+                Path(fixture_dir, 'station-both.html').write_text(editor.get(station_url).text, encoding='utf-8')
+            print("✅ Schreibrechte, getrennte Kachelwahl, Stationstrennung, Teilupdate, Wertebereich und veraltete Dialoge geprüft")
+
+
+if __name__ == '__main__':
+    main()

@@ -144,7 +144,8 @@ def init_auth_db():
             updated_at INTEGER NOT NULL,
             last_login_at INTEGER,
             password_changed_at INTEGER NOT NULL,
-            session_version INTEGER NOT NULL DEFAULT 1
+            session_version INTEGER NOT NULL DEFAULT 1,
+            app_preferences TEXT NOT NULL DEFAULT '{}'
         )
         """
     )
@@ -156,6 +157,9 @@ def init_auth_db():
         c.execute(
             "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 1"
         )
+
+    if "app_preferences" not in user_columns:
+        c.execute("ALTER TABLE users ADD COLUMN app_preferences TEXT NOT NULL DEFAULT '{}'")
 
     c.execute(
         """
@@ -823,6 +827,18 @@ def write_audit(
                 ip_address,
                 int(time.time()),
             ),
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
+def save_app_preferences(user_id, preferences):
+    db = _db()
+    try:
+        db.execute(
+            "UPDATE users SET app_preferences = ? WHERE id = ?",
+            (json.dumps(preferences), user_id),
         )
         db.commit()
     finally:

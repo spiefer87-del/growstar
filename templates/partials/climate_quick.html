@@ -1,0 +1,20 @@
+<p id="climate-quick-confirmation" class="climate-quick-confirmation" role="status"></p>
+<dialog id="climate-quick" class="climate-quick" aria-labelledby="climate-quick-title"
+        data-url="{{ url_for('api_tent_quick_setpoints', tent_id=tent_id) }}">
+    <h2 id="climate-quick-title">Sollwerte</h2>
+    <p>{{ tent_name }} · Tag und Nacht</p>
+    <p>Ändert die laufenden Stationswerte. Deine Profilvorlage bleibt erhalten.</p>
+    <p id="climate-quick-vpd" hidden>VPD-Automatik: Diese Basiswerte können von den aktuell berechneten Sollwerten abweichen.</p>
+    <form id="climate-quick-form" novalidate>
+        <div class="climate-quick-fields" id="climate-quick-fields" hidden>
+            <div><label for="climate-quick-day">Tag</label><input id="climate-quick-day" type="number" inputmode="decimal" step="any" required></div>
+            <div><label for="climate-quick-night">Nacht</label><input id="climate-quick-night" type="number" inputmode="decimal" step="any" required></div>
+        </div>
+        <p id="climate-quick-status" role="status"></p>
+        <div class="app-pref-actions">
+            <a id="climate-quick-chart" href="#">Diagramm öffnen</a>
+            <button type="button" id="climate-quick-close">Schließen</button>
+            <button type="submit" id="climate-quick-save" disabled>Speichern</button>
+        </div>
+    </form>
+</dialog>

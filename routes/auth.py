@@ -11,8 +11,14 @@ from flask import (
     url_for,
 )
 
+from auth.app_preferences import (
+    ACTIONS,
+    BACKGROUNDS,
+    read_app_preferences,
+    validate_app_preferences,
+)
 from auth.csrf import rotate_csrf_token, validate_csrf_token
-from auth.database import write_audit
+from auth.database import save_app_preferences, write_audit
 from auth.decorators import login_required
 from auth.service import authenticate
 
@@ -76,6 +82,28 @@ def register(app):
             "auth/login.html",
             next_url=_safe_next_url(request.args.get("next")),
         )
+
+    @app.route("/account/app", methods=["GET", "POST"])
+    @login_required
+    def app_preferences_page():
+        preferences = read_app_preferences(g.current_user)
+        error = None
+        if request.method == "POST":
+            if not validate_csrf_token(request.form.get("csrf_token")):
+                abort(400, "Ungültiges CSRF-Token")
+            try:
+                preferences = validate_app_preferences(request.form)
+            except ValueError as exc:
+                error = str(exc)
+            else:
+                save_app_preferences(g.current_user["id"], preferences)
+                flash("App-Einstellungen gespeichert.", "success")
+                return redirect(url_for("app_preferences_page"), code=303)
+
+        return render_template(
+            "auth/app_preferences.html", preferences=preferences,
+            backgrounds=BACKGROUNDS, actions=ACTIONS, error=error,
+        ), 400 if error else 200
 
     @app.post("/logout", endpoint="auth_logout")
     @login_required

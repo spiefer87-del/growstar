@@ -28,6 +28,11 @@ from core.profile import (
     update_profile,
 )
 from core.live_preflight import evaluate_live_preflight
+from core.quick_setpoints import (
+    SetpointsChangedError,
+    quick_setpoint_patch,
+    quick_setpoint_snapshot,
+)
 from core.runtime import get_runtime, list_runtimes
 from core.safety import get_runtime_safety_snapshot
 from core.tent_config import ensure_tent_config
@@ -662,6 +667,33 @@ def register(app):
         payload["state"] = _state_snapshot(get_runtime(runtime.tent_id))
         payload["tent"] = tent_manager.get(runtime.tent_id)
         return jsonify(payload)
+
+    @app.route("/api/tents/<tent_id>/quick-setpoints", methods=["GET", "POST"])
+    def api_tent_quick_setpoints(tent_id):
+        runtime, error = _find_runtime(tent_id)
+        if error:
+            return error
+        config = config_snapshot(runtime)
+        if request.method == "GET":
+            return jsonify(success=True, **quick_setpoint_snapshot(config))
+
+        try:
+            data = quick_setpoint_patch(config, request.get_json(silent=True))
+            result = apply_config_patch(data, runtime=runtime)
+        except SetpointsChangedError as exc:
+            return jsonify(success=False, message=str(exc)), 409
+        except (TypeError, ValueError) as exc:
+            return jsonify(success=False, message=str(exc)), 400
+
+        enqueue_setting_change_event(
+            station_id=runtime.tent_id,
+            changes=result.get("changes"),
+            title=f"Stationswerte geändert: {runtime.name}",
+            event_type="station_settings_updated",
+            source="station_quick_setpoints",
+            source_id=runtime.tent_id,
+        )
+        return jsonify(success=True, changed_keys=result["changed_keys"])
 
     @app.route("/api/tents/<tent_id>/config", methods=["GET", "POST"])
     def api_tent_config(tent_id):

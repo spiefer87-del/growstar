@@ -13,10 +13,13 @@ body{margin:0;padding:24px;background:radial-gradient(circle at top left,rgba(56
 <main class="hm-shell">
     <header class="hm-head"><a class="hm-back" aria-label="Zurück zur Übersicht" href="{{ url_for('dashboard') }}">←</a><div><h1>⚙️ Einstellungen</h1><p>App, Netzwerk und Grow-Stationen verwalten</p></div></header>
 
-    {% if has_permission('settings.view') %}
     <section class="hm-section"><h2>App &amp; Dashboard</h2><div class="hm-grid">
+        <a class="hm-card" href="{{ url_for('app_preferences_page') }}"><span class="hm-icon">🎨</span><h3>App-Einstellungen</h3><p>Hintergrundfarbe wählen und festlegen, was ein Tipp auf eine Klimakachel öffnet.</p><div class="hm-action">App anpassen →</div></a>
+        {% if has_permission('settings.view') %}
         <a class="hm-card" href="{{ url_for('grow_control_design') }}"><span class="hm-icon">🎨</span><h3>Dashboard-Design</h3><p>Kacheln je Station ein- und ausblenden und ihre Reihenfolge ändern.</p><div class="hm-action">Design öffnen →</div></a>
+        {% endif %}
     </div></section>
+    {% if has_permission('settings.view') %}
     <section class="hm-section"><h2>Netzwerk</h2><div class="hm-grid">
         <a class="hm-card" href="{{ url_for('system_network_page') }}"><span class="hm-icon">🌐</span><h3>Netzwerk</h3><p>LAN, WLAN, IP-Adressen und Erreichbarkeit des Raspberry Pi verwalten.</p><div class="hm-action">Netzwerk öffnen →</div></a>
     </div></section>

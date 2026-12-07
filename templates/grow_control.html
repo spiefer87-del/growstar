@@ -3,6 +3,10 @@
 {% block title %}{{ tent_name }} – Grow Control{% endblock %}
 
 {% block head %}
+{% set quick = app_preferences|default({}) %}
+{% if has_all_permissions('grow.view', 'grow.configure') and 'quick' in [quick.temperature_action, quick.humidity_action] %}
+<script defer src="{{ url_for('static', filename='js/climate-quick.js') }}?v=3.18.5"></script>
+{% endif %}
 <style>
 *, *::before, *::after { box-sizing: border-box; }
 
@@ -558,9 +562,14 @@ h3 {
 </div>
 
 {% if has_permission('grow.view') %}
+{% set quick = app_preferences|default({}) %}
+{% set can_quick = has_permission('grow.configure') %}
+{% if can_quick and 'quick' in [quick.temperature_action, quick.humidity_action] %}
+{% include 'partials/climate_quick.html' %}
+{% endif %}
 <h3>Umgebungswerte</h3>
 <div class="grid" id="env-grid">
-    <a href="{{ url_for('grow_control_tent_temperature', tent_id=tent_id) }}" class="card-link">
+    <a href="{{ url_for('grow_control_tent_temperature', tent_id=tent_id) }}" class="card-link"{% if can_quick and quick.temperature_action == 'quick' %} data-quick-setpoint="temp" aria-haspopup="dialog"{% endif %}>
         <div class="card env" id="temp-card">
             <h2>Temperatur</h2>
             <div class="value"><span id="temp-ist">--.-</span> °C</div>
@@ -568,7 +577,7 @@ h3 {
         </div>
     </a>
 
-    <a href="{{ url_for('grow_control_tent_humidity', tent_id=tent_id) }}" class="card-link">
+    <a href="{{ url_for('grow_control_tent_humidity', tent_id=tent_id) }}" class="card-link"{% if can_quick and quick.humidity_action == 'quick' %} data-quick-setpoint="hum" aria-haspopup="dialog"{% endif %}>
         <div class="card env" id="hum-card">
             <h2>Luftfeuchtigkeit</h2>
             <div class="value"><span id="hum-ist">--.-</span> %</div>

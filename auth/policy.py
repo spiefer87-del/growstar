@@ -394,7 +394,8 @@ def permission_requirement(path, method):
     path = _normalize_path(path)
     method = (method or "GET").upper()
 
-    if path in {"/login", "/logout"}:
+    # /account/app is self service for any authenticated account.
+    if path in {"/login", "/logout", "/account/app"}:
         return None
 
     if _matches_prefix(path, "/static"):

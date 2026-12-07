@@ -1,12 +1,19 @@
-Growstar 3.18.4 – Neue Menüführung für Einstellungen
-Basis: GitHub main 484e752 (3.18.3), 07.12.2026
+Growstar 3.18.5 – App-Einstellungen und Sollwerte im Schnellmenü
+Basis: GitHub main cf7d925 (3.18.4), 07.12.2026
 
-Hauptmenü: Grow Control → Pflanzenmanagement → Medien → Energie → Einstellungen → Administrator.
-Einstellungsgruppen: App & Dashboard, Netzwerk, Stationen & Hardware, Überwachung & Alarme.
-Dashboard-Design steht unter App & Dashboard. Die direkten Design-Links an den Stationen und im Grow-Control-Dashboard bleiben bestehen.
+Unter Einstellungen → App & Dashboard → App-Einstellungen:
+- Hintergrundfarbe mit Vorschau: Standard, Graphit, Waldgrün, Mitternachtsblau, Aubergine.
+- Aktion getrennt für Temperatur und Luftfeuchtigkeit: Diagramm oder Schnellmenü.
+- Auswahl wird je Benutzerkonto gespeichert. Standard bleibt Diagramm.
+
+Das Schnellmenü zeigt Station, Tag-/Nacht-Sollwerte und den Diagrammlink. Nur Speichern
+ändert die ausgewählten Sollwerte der geöffneten Station. Eine Profilvorlage wird nicht
+bearbeitet; ein späterer Profilwechsel übernimmt wieder die Werte der gewählten Vorlage.
+Im VPD-Automatikmodus zeigt das Menü einen Hinweis zu den klassischen Basiswerten.
+Die bestehende Grow-Konfigurationsberechtigung ist zum Bearbeiten erforderlich.
 
 Installation:
-1. Archiv ins lokale Growstar-Repository entpacken und die vorhandene Ordnerstruktur beibehalten.
+1. Archiv ins lokale Growstar-Repository entpacken und die Ordnerstruktur beibehalten.
 2. Änderungen wie gewohnt nach GitHub main übertragen.
 3. Auf dem Raspberry Pi im Terminal ausführen:
 
@@ -16,8 +23,9 @@ python3 tests/regression/check_release_loader.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
-Dann die Seite neu laden. Keine neuen Pakete oder Datenbankmigration nötig.
+Die Benutzer-Einstellungen werden beim Start automatisch ergänzt. Keine zusätzlichen
+Pakete oder manuellen Datenbankschritte nötig. Seite anschließend neu laden.
 
-Lokal geprüft: Jinja-Vorlagen mit unterschiedlichen Rollen, Navigation bei 360 px in Chromium und bestehende Regressionschecks für Navigation, Energie, Grow Control, Medien, Hardware und Release-Loader.
-
-Vorschlag für eine Folgeversion: persönliche Farbauswahl und pro Temperatur-/Luftfeuchte-Kachel die Aktion Diagramm oder Schnellmenü. Das Schnellmenü sollte Station und Tag-/Nacht-Sollwert anzeigen, erst nach Speichern übernehmen und stets einen Diagramm-Link anbieten.
+Lokal geprüft: reale Flask- und SQLite-Pfade mit bestehenden Benutzerkonten, zwei
+Stationen ohne Hardware, Rechte, CSRF, Wertebereich und veraltete Dialoge; gerenderte
+Oberfläche bei 360 px in Chromium; Navigation und Release-Loader. Keine Live-Installation.

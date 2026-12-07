@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}App-Einstellungen – Growstar{% endblock %}
+{% block body_class %}app-preferences-page{% endblock %}
+{% block page %}
+<main class="app-preferences">
+    <header>
+        <p>App &amp; Dashboard</p>
+        <h1>App-Einstellungen</h1>
+        <p>Deine Auswahl gilt für dein Benutzerkonto, auch auf anderen Geräten.</p>
+    </header>
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <p class="app-pref-notice" role="status">{{ message }}</p>
+    {% endfor %}
+    {% if error %}<p class="app-pref-error" role="alert">{{ error }}</p>{% endif %}
+    <form class="app-pref-form" method="post" action="{{ url_for('app_preferences_page') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <fieldset>
+            <legend>Darstellung</legend>
+            <label for="app-background">Hintergrundfarbe</label>
+            <select id="app-background" name="background">
+                {% for key, label in backgrounds.items() %}
+                <option value="{{ key }}"{% if key == preferences.background %} selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <p>Die Vorschau ändert sich sofort. Mit „Speichern“ übernimmst du die Farbe.</p>
+        </fieldset>
+        <fieldset>
+            <legend>Kachelaktionen im Stationsdashboard</legend>
+            {% for key, label in [('temperature_action', 'Temperatur'), ('humidity_action', 'Luftfeuchtigkeit')] %}
+            <label for="{{ key }}">{{ label }}</label>
+            <select id="{{ key }}" name="{{ key }}">
+                {% for value, action in actions.items() %}
+                <option value="{{ value }}"{% if value == preferences[key] %} selected{% endif %}>{{ action }}</option>
+                {% endfor %}
+            </select>
+            {% endfor %}
+            {% if not has_permission('grow.configure') %}
+            <p>Mit deinen aktuellen Rechten öffnen beide Kacheln das Diagramm. Das Schnellmenü setzt Bearbeitungsrechte für die Grow-Regelung voraus.</p>
+            {% endif %}
+        </fieldset>
+        <div class="app-pref-actions">
+            {% if has_any_permission('settings.view', 'hardware.view') %}
+            <a href="{{ url_for('hardware_management_dashboard') }}">← Einstellungen</a>
+            {% endif %}
+            <button type="submit">Speichern</button>
+        </div>
+    </form>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>
+    const backgroundSelect = document.getElementById('app-background');
+    const savedBackground = document.body.dataset.appBackground;
+    backgroundSelect.addEventListener('change', () => {
+        document.body.dataset.appBackground = backgroundSelect.value;
+    });
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) {
+            backgroundSelect.value = savedBackground;
+            document.body.dataset.appBackground = savedBackground;
+        }
+    });
+</script>
+{% endblock %}
