@@ -246,7 +246,7 @@ h3 {
 .device-detail {
     margin-top: 5px;
     min-height: 1.1em;
-    color: var(--app-tile-ink,rgba(255,255,255,.72));
+    color: var(--tile-foreground,var(--app-tile-ink,rgba(255,255,255,.72)));
     font-size: .68rem;
     line-height: 1.25;
 }
@@ -304,7 +304,7 @@ h3 {
 }
 .vpd-log-shortcut[hidden] { display: none; }
 .card.env-outside{border-color:rgba(56,189,248,.4);background:linear-gradient(145deg,rgba(14,165,233,.16),rgba(30,41,59,.9))}
-.card.env-outside h2{color:var(--app-tile-ink,#bae6fd);overflow-wrap:anywhere}
+.card.env-outside h2{color:var(--tile-foreground,var(--app-tile-ink,#bae6fd));overflow-wrap:anywhere}
 
 .grid {
     display: grid;
@@ -328,6 +328,9 @@ h3 {
 }
 
 .card {
+    --text: #e5e7eb;
+    --muted: #94a3b8;
+    font-family: var(--app-tile-font, system-ui, -apple-system, BlinkMacSystemFont, sans-serif);
     position: relative;
     overflow: hidden;
     background:
@@ -349,19 +352,25 @@ h3 {
     justify-content: center;
     align-items: center;
     text-align: center;
-    color: var(--app-tile-ink,inherit);
+    color: var(--tile-foreground,var(--app-tile-ink,var(--text)));
     height: 100%;
     min-height: 120px;
     transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
 }
+.card.env,
+.card.device:is(.on, .off) {
+    --tile-foreground: var(--app-tile-text-color);
+}
 .card h2 {
     margin: 0 0 8px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     font-size: .85rem;
-    color: var(--app-tile-ink,var(--muted));
+    color: var(--tile-foreground,var(--app-tile-ink,var(--muted)));
     text-transform: uppercase;
 }
 .value { font-size: 1.6rem; font-weight: 600; }
-.sub { margin-top: 6px; font-size: .8rem; color: var(--app-tile-ink,var(--muted)); }
+.sub { margin-top: 6px; font-size: .8rem; color: var(--tile-foreground,var(--app-tile-ink,var(--muted))); }
 
 @media (hover:hover) {
     .card-link:hover .card {
@@ -385,7 +394,6 @@ h3 {
     font-size:.72rem;
     font-weight:600;
     letter-spacing:.01em;
-    color:var(--muted);
 }
 
 
@@ -499,7 +507,7 @@ h3 {
 {% if app_theme is defined %}
 {% for tile in app_theme.tiles %}
 {% if tile.state == 'env' %}#env-grid{% else %}#device-grid{% endif %} #{{ tile.id }}-card.{{ tile.state }} {
-    background: {{ tile.color }};
+    background: var(--app-tile-shading), {{ tile.color }};
     --app-tile-ink: {{ tile.ink }};
 }
 {% endfor %}

@@ -13,6 +13,14 @@
     </div>
 </div>
 {% endmacro %}
+{% macro font_select(key, label, scope) %}
+<label for="{{ key }}">{{ label }}</label>
+<select id="{{ key }}" name="{{ key }}" data-font-role="{{ scope }}">
+    {% for value, (name, family) in fonts.items() %}
+    <option value="{{ value }}" data-font-family="{{ family }}"{% if value == preferences[key] %} selected{% endif %}>{{ name }}</option>
+    {% endfor %}
+</select>
+{% endmacro %}
 {% block page %}
 <main class="app-preferences">
     <header>
@@ -35,6 +43,14 @@
                 {% endfor %}
             </select>
             {{ color_input('background_color', 'Eigene Hintergrundfarbe', color_fields.background_color[1], 'background') }}
+            {{ color_input('secondary_color', color_fields.secondary_color[0], color_fields.secondary_color[1], 'secondary') }}
+        </fieldset>
+        <fieldset>
+            <legend>Schrift</legend>
+            {{ font_select('system_font', 'Schriftart System', 'system') }}
+            {{ color_input('system_text_color', color_fields.system_text_color[0], color_fields.system_text_color[1], 'system-text') }}
+            {{ font_select('tile_font', 'Schriftart Kacheln', 'tile') }}
+            {{ color_input('tile_text_color', color_fields.tile_text_color[0], color_fields.tile_text_color[1], 'tile-text') }}
         </fieldset>
         <fieldset>
             <legend>Kachelfarben im Stationsdashboard</legend>
@@ -45,7 +61,8 @@
                 {% endfor %}
             </div>
             <div class="app-color-grid">
-                {% for key, (label, fallback) in color_fields.items() if key != 'background_color' %}
+                {% for key in ('environment_color', 'outside_color', 'device_on_color', 'device_off_color') %}
+                    {% set label, fallback = color_fields[key] %}
                     {{ color_input(key, label, fallback, key.removesuffix('_color').replace('_', '-')) }}
                 {% endfor %}
             </div>
@@ -97,5 +114,5 @@
 </main>
 {% endblock %}
 {% block scripts %}
-<script defer src="{{ url_for('static', filename='js/app-colors.js') }}?v=3.18.8"></script>
+<script defer src="{{ url_for('static', filename='js/app-colors.js') }}?v=3.18.9"></script>
 {% endblock %}

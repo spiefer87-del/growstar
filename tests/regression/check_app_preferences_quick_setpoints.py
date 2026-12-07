@@ -17,17 +17,18 @@ from flask import Flask, url_for
 from werkzeug.routing import BuildError
 
 import db
-from auth.database import assign_role, create_user, get_user_by_id, init_auth_db
+from auth.database import ADMIN_ROLE_NAME, assign_role, create_user, get_user_by_id, init_auth_db
 from auth.middleware import install_auth
 from core.config import DEFAULT_CONFIG
 from core.runtime import TentRuntime
-from routes import auth, dashboard, tents
+from routes import admin, auth, dashboard, tents
 
 
 def make_app():
     app = Flask(__name__, template_folder=str(ROOT / "templates"), static_folder=str(ROOT / "static"))
     app.config.update(SECRET_KEY="test-only-key", TESTING=True)
     auth.register(app)
+    admin.register(app)
     dashboard.register(app)
     tents.register(app)
     install_auth(app)
@@ -183,6 +184,36 @@ def main():
             assert '#device-grid #fan-card.on' not in reset
             assert '#device-grid #fan-card.off' in reset and '--app-device-on-color:#ff69b4' in reset
             print("✅ Freie Farben und Kontrast je Konto, ungültige CSS-Werte und Rücksetzen einzelner Farben geprüft")
+
+            design = dict(colors, background_color="#ff69b4", secondary_color="#254e58",
+                          system_text_color="#fde68a", system_font="serif",
+                          tile_text_color="#add8e6", tile_font="mono")
+            for key, invalid in [('secondary_color', 'red'), ('system_text_color', '#123'),
+                                 ('tile_text_color', 'inherit'), ('tile_font', 'serif; color:red')]:
+                assert editor.post(settings_url, data=dict(design, **{key: invalid})).status_code == 400
+            assert editor.post(settings_url, data=design).status_code == 303
+            station_design = sign_in(app, editor_id).get(station_url).text
+            reader_design = reader.get(station_url).text
+            for token in ('--app-background-color:#ff69b4', '--app-secondary-color:#254e58',
+                          '--app-system-text-color:#fde68a', '--app-system-font:Georgia, serif',
+                          '--app-tile-text-color:#add8e6', '--app-tile-font:'):
+                assert token in station_design and token not in reader_design
+            if fixture_dir:
+                Path(fixture_dir, 'station-design.html').write_text(station_design, encoding='utf-8')
+                admin_id = create_user("administrator", "Administrator", "unused")
+                assign_role(admin_id, ADMIN_ROLE_NAME)
+                administrator = sign_in(app, admin_id)
+                assert administrator.post(settings_url, data=design).status_code == 303
+                roles = administrator.get('/admin/roles')
+                assert roles.status_code == 200 and '<table>' in roles.text
+                Path(fixture_dir, 'roles-design.html').write_text(roles.text, encoding='utf-8')
+            assert editor.post(settings_url, data=dict(prefs, csrf_token="test-csrf")).status_code == 303
+            assert '--app-system-font:Georgia, serif' in editor.get(station_url).text
+            assert editor.post(settings_url, data=dict(design, tile_font="standard", tile_text_color="")).status_code == 303
+            reset_design = editor.get(station_url).text
+            assert '--app-tile-font:' not in reset_design and '--app-tile-text-color:' not in reset_design
+            assert '--app-system-font:Georgia, serif' in reset_design and '--app-secondary-color:#254e58' in reset_design
+            print("✅ Sekundärfarbe, Schriftfarben und Schriftarten unabhängig je Konto gespeichert und zurückgesetzt")
 
             print("✅ Schreibrechte, getrennte Kachelwahl, Stationstrennung, Teilupdate, Wertebereich und veraltete Dialoge geprüft")
 

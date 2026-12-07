@@ -12,15 +12,26 @@ BACKGROUNDS = {
     "custom": "Eigene Farbe",
 }
 ACTIONS = {"chart": "Diagramm öffnen", "quick": "Schnellmenü öffnen"}
+FONTS = {
+    "standard": ("Growstar Standard", ""),
+    "sans": ("Sans Serif (Arial)", "Arial, sans-serif"),
+    "serif": ("Serif (Georgia)", "Georgia, serif"),
+    "mono": ("Monospace (Courier New)", "'Courier New', monospace"),
+}
+_FONT_FIELDS = ("system_font", "tile_font")
 _OPTIONS = {
     "background": BACKGROUNDS,
     "temperature_action": ACTIONS,
     "humidity_action": ACTIONS,
+    **dict.fromkeys(_FONT_FIELDS, FONTS),
 }
 
 
 COLOR_FIELDS = {
     "background_color": ("Hintergrund", "#0f172a"),
+    "secondary_color": ("Sekundärfarbe für Container und Tabellen", "#1e293b"),
+    "system_text_color": ("Schriftfarbe System", "#e5e7eb"),
+    "tile_text_color": ("Schriftfarbe Kacheln", "#f8fafc"),
     "environment_color": ("Umgebungskacheln", "#1e293b"),
     "outside_color": ("Außenkacheln", "#172b43"),
     "device_on_color": ("Geräte: Ein", "#167b41"),
@@ -70,14 +81,22 @@ def _contrast_ink(color):
 
 
 def app_theme(preferences):
-    """Return CSS tokens and variables built exclusively from validated colors."""
+    """Return CSS values built from validated colors and allowlisted fonts."""
     roles, variables = [], []
     for key in COLOR_FIELDS:
         color = _normalize_color(preferences.get(key))
         if color:
             role = key.removesuffix("_color").replace("_", "-")
             roles.append(role)
-            variables.extend((f"--app-{role}-color:{color}", f"--app-{role}-ink:{_contrast_ink(color)}"))
+            variables.append(f"--app-{role}-color:{color}")
+            if not role.endswith("-text"):
+                variables.append(f"--app-{role}-ink:{_contrast_ink(color)}")
+    for key in _FONT_FIELDS:
+        _, family = FONTS.get(preferences.get(key), FONTS["standard"])
+        if family:
+            role = key.replace("_", "-")
+            roles.append(role)
+            variables.append(f"--app-{role}:{family}")
     tiles = []
     for key, (tile, state, _) in _TILE_FIELDS.items():
         color = _normalize_color(preferences.get(key))
@@ -105,6 +124,8 @@ def read_app_preferences(user):
 
 def validate_app_preferences(form, current=None):
     values = {key: form.get(key) for key in _OPTIONS}
+    for key in _FONT_FIELDS:
+        values[key] = form.get(key, (current or {}).get(key, "standard"))
     if any(value not in _OPTIONS[key] for key, value in values.items()):
         raise ValueError("Bitte wähle für jede Einstellung eine gültige Option.")
     for key, label in _COLOR_LABELS.items():

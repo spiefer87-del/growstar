@@ -1,30 +1,35 @@
-Growstar 3.18.8 – Einzelne Farben für Hintergrund und Kacheln
-Basis: GitHub main 3e7af3e (3.18.7), 07.12.2026
+Growstar 3.18.9 – Sekundärfarbe, Schriften und Kachelschattierung
+Basis ist GitHub main (dc20077, Growstar 3.18.8) vom 07.12.2026.
 
-Einstellungen → App & Dashboard → App-Einstellungen → Kachelfarben:
-- Hintergrund und die Grundfarben für Innenkacheln, Außenkacheln, Geräte Ein und Geräte Aus sind voneinander unabhängig.
-- Unter „Einzelne Umgebungskacheln“ lassen sich die Farben jeder Kachel überschreiben.
-- Unter „Einzelne Gerätekacheln“ lassen sich Ein und Aus pro Gerät getrennt überschreiben.
-- Farbe direkt wählen oder eine Hex-Farbe wie #ff69b4 eingeben. Die Vorschau
-  aktualisiert sich sofort. Mit ↺ wird nur das jeweilige Feld zurückgesetzt.
-- Ein leeres Einzel-Farbfeld übernimmt die passende Grundfarbe; eine leere
-  Grundfarbe übernimmt den Growstar-Standard. Speichern übernimmt die Auswahl je Konto.
-- Die Lüfterkachel zeigt bei bestätigtem Motorstopp 0 % und die normale Moduszeile
-  ohne zusätzlichen Text zur Stromversorgung. Die Lüfterregelung wird nicht geändert.
+Öffne Einstellungen → App & Dashboard → App-Einstellungen.
 
-Installation:
-1. Archiv ins lokale Growstar-Repository entpacken; die Ordnerstruktur beibehalten.
-2. Änderungen wie gewohnt nach GitHub main übertragen.
-3. Auf dem Raspberry Pi im Terminal:
+- Unter „Hintergrund“ lassen sich Seitenhintergrund und Sekundärfarbe für die
+  Container im Stationsdashboard sowie für Tabellen unabhängig einstellen.
+- Unter „Schrift“ lassen sich Farbe und Schriftart für System und Kacheln
+  getrennt auswählen. Verfügbar sind der Growstar-Standard, Arial, Georgia und
+  Courier New mit den jeweiligen Browser-Ersatzschriften.
+- Die Vorschau zeigt die gewählten Farben und Schriften sofort. Kacheln mit
+  eigener Farbe zeigen wieder eine Schattierung. Warnzustände behalten ihre
+  Signalfarben.
+- ↺ setzt das jeweilige Farbfeld zurück. „Growstar Standard“ setzt die jeweilige
+  Schriftart zurück. Automatischer Textkontrast greift bei leerer Schriftfarbe
+  auf Kacheln mit eigener Farbe. Speichern übernimmt das Design je Konto.
+
+ZIP-Inhalt
+
+Das Archiv enthält die geänderten Dateien mit ihrer Ordnerstruktur und setzt
+Growstar 3.18.8 voraus. Falls der Patch noch auf GitHub übertragen werden soll,
+entpacke das Archiv in einen sauberen Checkout von main und committe die Dateien.
+
+Installation auf dem Raspberry Pi
+
+Sobald Version 3.18.9 auf GitHub main liegt, führe im Terminal aus:
 
 cd ~/growstar &&
+git switch main &&
 git pull --ff-only origin main &&
-python3 tests/regression/check_release_loader.py &&
+test -f core/releases/r_3_18_9_app_surfaces_and_fonts.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
-Dann die App neu laden. Keine neuen Pakete oder Datenbankänderungen nötig.
-
-Lokal geprüft: getrennte Konten; gültige und ungültige Farben; Rücksetzen;
-Darstellung und Kontrast bei 320/360 px in Chromium; Ein, Aus und Safety;
-Lüfterkachel bei 0 %; Sollwertdialog und bestehender Motorstopp. Keine Live-Installation.
+Lade anschließend Growstar im Browser neu.

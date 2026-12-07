@@ -17,6 +17,7 @@ from auth.app_preferences import (
     COLOR_FIELDS,
     DEVICE_TILE_COLORS,
     ENV_TILE_COLORS,
+    FONTS,
     read_app_preferences,
     validate_app_preferences,
 )
@@ -107,7 +108,7 @@ def register(app):
             "auth/app_preferences.html", preferences=preferences,
             backgrounds=BACKGROUNDS, color_fields=COLOR_FIELDS,
             env_tile_colors=ENV_TILE_COLORS, device_tile_colors=DEVICE_TILE_COLORS,
-            actions=ACTIONS, error=error,
+            actions=ACTIONS, fonts=FONTS, error=error,
         ), 400 if error else 200
 
     @app.post("/logout", endpoint="auth_logout")

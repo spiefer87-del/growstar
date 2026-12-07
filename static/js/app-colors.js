@@ -3,6 +3,7 @@
     if (!form) return;
     const background = form.elements.background;
     const fields = [...form.querySelectorAll('[data-color-field]')];
+    const fonts = [...form.querySelectorAll('[data-font-role]')];
     const previews = new Map([...form.querySelectorAll('[data-preview-tile]')].map(tile => [
         tile.dataset.previewTile, {tile, text: tile.querySelector('span'), name: tile.querySelector('span').textContent},
     ]));
@@ -11,6 +12,7 @@
     const baseColors = fields.filter(field => !field.dataset.colorScope);
     const backgroundField = baseColors.find(field => field.dataset.colorPreview === 'background');
     const saved = new Map(fields.map(field => [field, field.querySelector('[data-color-text]').value]));
+    const savedFonts = new Map(fonts.map(select => [select, select.value]));
     const savedBackground = background.value;
 
     function contrast(color) {
@@ -29,21 +31,37 @@
             if (valid) roles.push(role);
             if (valid) {
                 document.body.style.setProperty(`--app-${role}-color`, color);
-                document.body.style.setProperty(`--app-${role}-ink`, contrast(color));
+                if (!role.endsWith('-text')) document.body.style.setProperty(`--app-${role}-ink`, contrast(color));
             } else {
                 document.body.style.removeProperty(`--app-${role}-color`);
                 document.body.style.removeProperty(`--app-${role}-ink`);
+            }
+        }
+        for (const select of fonts) {
+            const role = `${select.dataset.fontRole}-font`;
+            const family = select.selectedOptions[0].dataset.fontFamily;
+            if (family) {
+                roles.push(role);
+                document.body.style.setProperty(`--app-${role}`, family);
+            } else {
+                document.body.style.removeProperty(`--app-${role}`);
             }
         }
         document.body.dataset.appColors = roles.join(' ');
         for (const [role, preview] of previews) {
             const field = displayed.get(role);
             const color = field?.querySelector('[data-color-text]').value;
-            preview.tile.style.background = hex.test(color || '') ? color : '';
-            preview.tile.style.color = hex.test(color || '') ? contrast(color) : '';
+            if (hex.test(color || '')) {
+                preview.tile.style.background = `var(--app-tile-shading), ${color}`;
+                preview.tile.style.setProperty('--app-tile-ink', contrast(color));
+            } else {
+                preview.tile.style.removeProperty('background');
+                preview.tile.style.removeProperty('--app-tile-ink');
+            }
             preview.text.textContent = field?.dataset.colorScope || preview.name;
         }
     }
+    for (const select of fonts) select.addEventListener('change', render);
 
     function activate(field) {
         const role = field.dataset.colorPreview;
@@ -86,6 +104,7 @@
     window.addEventListener('pageshow', event => {
         if (!event.persisted) return;
         background.value = savedBackground;
+        for (const [select, value] of savedFonts) select.value = value;
         for (const [field, value] of saved) {
             field.querySelector('[data-color-text]').value = value;
             const picker = field.querySelector('[data-color-picker]');
