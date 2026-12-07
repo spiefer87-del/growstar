@@ -299,10 +299,9 @@ h3 {
     white-space: nowrap;
 }
 .vpd-log-shortcut[hidden] { display: none; }
-.outside-summary{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0 18px;padding:15px 18px;border:1px solid rgba(56,189,248,.26);border-radius:16px;background:linear-gradient(135deg,rgba(14,165,233,.13),rgba(30,41,59,.8))}
-.outside-summary-label{color:#bae6fd;font-size:.8rem;font-weight:850;text-transform:uppercase;letter-spacing:.04em}
-.outside-summary-meta{margin-top:4px;color:var(--muted);font-size:.76rem;overflow-wrap:anywhere}
-.outside-summary-value{white-space:nowrap;font-size:1.5rem;font-weight:850;font-variant-numeric:tabular-nums}
+.card.env-outside{border-color:rgba(56,189,248,.4);background:linear-gradient(145deg,rgba(14,165,233,.16),rgba(30,41,59,.9))}
+.card.env-outside h2{color:#bae6fd;overflow-wrap:anywhere}
+.outside-source{font-size:.72rem;overflow-wrap:anywhere}
 
 .grid {
     display: grid;
@@ -561,10 +560,6 @@ h3 {
 
 {% if has_permission('grow.view') %}
 <h3>Umgebungswerte</h3>
-<div class="outside-summary" role="status" aria-live="polite">
-    <div><div class="outside-summary-label">🌡️ Außentemperatur</div><div id="outside-temp-source" class="outside-summary-meta">Messwert wird geladen …</div></div>
-    <div id="outside-temp-value" class="outside-summary-value">-- °C</div>
-</div>
 <div class="grid" id="env-grid">
     <a href="{{ url_for('grow_control_tent_temperature', tent_id=tent_id) }}" class="card-link">
         <div class="card env" id="temp-card">
@@ -613,6 +608,21 @@ h3 {
         </div>
     </a>
     {% endif %}
+
+    <a href="{{ url_for('grow_control_tent_compare', tent_id=tent_id) }}?series=temp,outside_temp" class="card-link" id="outside-temp-link">
+        <div class="card env env-outside" id="outside-temp-card">
+            <h2>Außentemperatur</h2>
+            <div class="value"><span id="outside-temp-value">--</span> °C</div>
+            <div id="outside-temp-source" class="sub outside-source">Messwert wird geladen …</div>
+        </div>
+    </a>
+    <a href="{{ url_for('grow_control_tent_compare', tent_id=tent_id) }}?series=hum,outside_hum" class="card-link" id="outside-hum-link">
+        <div class="card env env-outside" id="outside-hum-card">
+            <h2>Außenfeuchtigkeit</h2>
+            <div class="value"><span id="outside-hum-value">--</span> %</div>
+            <div id="outside-hum-source" class="sub outside-source">Messwert wird geladen …</div>
+        </div>
+    </a>
 
     <a href="/ph" class="card-link pending-detail-link" id="ph-link">
         <div class="card env" id="ph-card"><h2>pH-Wert</h2><div class="value"><span id="ph">--.-</span></div><div class="sub">Nährlösung</div></div>
@@ -916,7 +926,9 @@ h3 {
             ph: document.getElementById("ph-link"),
             ec: document.getElementById("ec-link"),
             water_temp: document.getElementById("water-temp-link"),
-            light_level: document.getElementById("light-level-link")
+            light_level: document.getElementById("light-level-link"),
+            outside_temp: document.getElementById("outside-temp-link"),
+            outside_hum: document.getElementById("outside-hum-link")
         };
 
         DEV_CARDS = {
@@ -1097,6 +1109,16 @@ h3 {
         if (detail) detail.textContent = detailText;
     }
 
+    function updateOutsideTiles(state) {
+        for (const [field, prefix] of [["outside_temp", "outside-temp"], ["outside_hum", "outside-hum"]]) {
+            const value = optionalNumber(state[field]);
+            safeText(`${prefix}-value`, Number.isFinite(value) ? value.toFixed(1) : "--");
+            safeText(`${prefix}-source`, Number.isFinite(value)
+                ? (state[`${field}_source`]?.label || "Außensensor") + " · aktuell"
+                : "Kein aktueller Außensensorwert");
+        }
+    }
+
     async function loadState() {
         try {
             const response = await fetch(STATE_URL);
@@ -1110,11 +1132,7 @@ h3 {
             safeText("water-temp", Number.isFinite(optionalNumber(state.water_temp))
                 ? formatNumber(state.water_temp, 1) : "--.-");
             safeText("vpd", formatNumber(state.vpd, 2));
-            const outside = optionalNumber(state.outside_temp);
-            safeText("outside-temp-value", Number.isFinite(outside) ? `${outside.toFixed(1)} °C` : "-- °C");
-            safeText("outside-temp-source", Number.isFinite(outside)
-                ? (state.outside_temp_source?.label || "Außensensor") + " · aktuell"
-                : "Kein aktueller Außensensorwert");
+            updateOutsideTiles(state);
             safeText(
                 "light-level",
                 Number.isFinite(Number(state.light_ppfd))

@@ -1,21 +1,19 @@
-Growstar 3.18.1 – Zusatzgerätenamen und Profilabstände
+Growstar 3.18.2 – Außenwerte als Dashboard-Kacheln
 
-Basis: spiefer87-del/growstar main, Commit bec1bd3b57bc14dc0791dbff357933f4d7849bb9 (3.18.0).
+Basis: spiefer87-del/growstar main, Commit aa5acdcb31d308d5b87cd565a400672bb71ce8de (3.18.1).
 
-Fix 1: Beim Dashboard-Sortieren werden Kacheln vorübergehend aus dem DOM genommen. Eigene Zusatzgerätenamen wurden genau während dieser Phase per document.getElementById gesucht und deshalb nicht eingesetzt. Die Beschriftung verwendet jetzt die gespeicherten Kachelreferenzen – auch für ausgeblendete Kacheln. Es werden keine Gerätenamen fest einprogrammiert oder gespeicherte Einstellungen überschrieben.
+Außentemperatur und Außenfeuchtigkeit sind normale Umgebungskacheln. Die feste Temperaturleiste entfällt. Unter Design → Umgebungs-Kacheln lassen sich beide über die vorhandenen Schalter und Pfeile ein-/ausblenden und verschieben. Sichtbarkeit und Reihenfolge werden weiterhin pro Station gespeichert. Beide neuen Kacheln sind zunächst sichtbar, soweit keine bestehende ausdrückliche Einstellung etwas anderes vorgibt. Alte Sichtbarkeiten und Reihenfolgen bleiben erhalten.
 
-Fix 2: Geräte · Tag und Nacht steht jetzt innerhalb desselben grid-Containers wie Sonnenverlauf und die übrigen Profilmenüs. Damit gilt derselbe Abstand von 16 CSS-Pixeln ohne zusätzlichen Sonderabstand.
+Die Kacheln zeigen Messwert und Sensorquelle; fehlende Werte erscheinen als --. Ein Klick öffnet den Vergleich mit passenden Innen-/Außenkurven. Ohne Kachellink bleibt die bisherige Vergleichsauswahl unverändert. Keine Sensorzuordnung, Sollwerte oder Regelungslogik werden verändert.
 
-Installation wie gewohnt: ZIP auf dem Laptop entpacken und die enthaltenen Dateien mit gleicher Ordnerstruktur nach GitHub main hochladen/committen. Nicht die ZIP selbst als Ersatz für die Programmdateien hochladen.
-
-Danach auf dem Raspberry über Pi Connect:
+Auf dem Laptop entpacken und alle enthaltenen Programmdateien mit gleicher Struktur nach GitHub main hochladen und committen. Danach auf dem Raspberry über Pi Connect:
 
 cd /home/pi5/growstar && \
 git pull --ff-only origin main && \
-python3 tests/regression/check_profile_settings_accordion.py && \
+python3 tests/regression/check_environment_compare.py && \
 sudo systemctl restart growstar && \
 sudo systemctl status growstar --no-pager -l
 
-Dashboard und Profilseite danach neu laden (in der APK gegebenenfalls Menü → Neu laden). Falls die alten Titel noch zu sehen sind, die Seite vollständig neu öffnen.
+Anschließend Dashboard und Designseite neu laden; in der Android-App Menü → Neu laden. Dort Außenkacheln auswählen, Position einstellen und Design speichern. Keine config.json, profiles.json oder Datenbankdateien enthalten.
 
-Prüfung: Chromium-Browsertest mit gespeicherten Namen, ausgeblendeten Kacheln, Namenswechsel, Standardnamen und sicherer Textausgabe. Profilabstände bei 390 und 1024 Pixel Breite gemessen. Der Test schlägt auf dem vorherigen main-Stand fehl und besteht mit der Korrektur. Profilmenü- und Release-Loader-Tests erfolgreich. Keine Live-Installation auf dem Raspberry erfolgt.
+Geprüft: Browserintegration der Designseite einschließlich Speichern, Umsortieren, Ein-/Ausblenden und Wiederanzeigen. Werte, fehlende Werte und echte Nulltemperatur, Vergleichslink und erlaubte Kurvenwahl, mobile/desktop Breite 390/1024 px. Bestehende Vergleichs-, Einzeldiagramm- und Release-Loader-Tests erfolgreich. Nicht auf dem Raspberry installiert.

@@ -71,6 +71,11 @@ let comparisonChart=null,liveChart=null;
 let liveEnabled=false,liveTimer=null,liveBusy=false,liveGeneration=0,liveGapPending=false,liveRows=[],liveStart=0;
 const selectedSeries=new Set(["temp","water_temp","outside_temp"]);
 try{const saved=JSON.parse(localStorage.getItem(`growstar-chart-series:${TENT_ID}`));if(Array.isArray(saved)){selectedSeries.clear();saved.filter(key=>COMPARE_SERIES[key]).forEach(key=>selectedSeries.add(key))}}catch(_error){}
+// A dashboard tile may focus the existing comparison without changing defaults.
+if(INITIAL_METRIC==="compare"){
+ const requested=(new URLSearchParams(location.search).get("series")||"").split(",").filter(key=>Object.prototype.hasOwnProperty.call(COMPARE_SERIES,key));
+ if(requested.length){selectedSeries.clear();requested.forEach(key=>selectedSeries.add(key));}
+}
 const byId=id=>document.getElementById(id), fmt=(v,d)=>v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v).toFixed(d):"--";
 function downsample(d,m){if(d.length<=m)return d;const s=Math.ceil(d.length/m),o=d.filter((_,i)=>i%s===0),last=d[d.length-1];if(o[o.length-1]!==last)o.push(last);return o}
 function vals(d,f){return d.map(r=>r[f]===null||r[f]===undefined?NaN:Number(r[f])).filter(Number.isFinite)}
