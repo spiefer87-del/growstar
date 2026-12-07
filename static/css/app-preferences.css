@@ -114,14 +114,56 @@ body[data-app-colors~="secondary"] :is(#env-grid, #device-grid, .app-color-previ
     border-radius: 16px;
     padding: clamp(6px, 1.5vw, 14px);
 }
-body[data-app-colors~="secondary"] [data-growstar-app-content] :is(.table-wrap, .pm-table-wrap, table) {
-    background-color: var(--app-secondary-color);
-    color: var(--app-system-text-color, var(--app-secondary-ink));
+body[data-app-colors~="table"] [data-growstar-app-content] :is(.table-wrap, .pm-table-wrap, table) {
+    background-color: var(--app-table-color);
+    color: var(--app-system-text-color, var(--app-table-ink));
 }
-body[data-app-colors~="secondary"] [data-growstar-app-content] table {
-    --muted: var(--app-system-text-color, var(--app-secondary-ink));
-    --pm-text: var(--app-system-text-color, var(--app-secondary-ink));
+body[data-app-colors~="table"] [data-growstar-app-content] table {
+    --muted: var(--app-system-text-color, var(--app-table-ink));
+    --pm-text: var(--app-system-text-color, var(--app-table-ink));
     --pm-muted: var(--pm-text);
+}
+body[data-app-colors~="settings-panel"] .app-pref-form :is(fieldset, legend) {
+    background-color: var(--app-settings-panel-color);
+    color: var(--app-system-text-color, var(--app-settings-panel-ink));
+}
+body[data-app-colors~="settings-panel"] .app-pref-form legend { border-radius: 6px; }
+body[data-app-colors~="settings-panel"] .app-pref-form fieldset p { color: inherit; }
+body[data-app-colors~="settings-input"] .app-pref-form :is(select, .app-color-row input, .app-color-reset) {
+    background-color: var(--app-settings-input-color);
+    color: var(--app-system-text-color, var(--app-settings-input-ink));
+    color-scheme: normal;
+}
+body[data-app-colors~="settings-input"] .app-color-row input::placeholder {
+    color: currentColor;
+    opacity: .7;
+}
+body[data-app-colors~="appbar"] .growstar-appbar {
+    background: var(--app-appbar-color);
+    --growstar-shell-text: var(--app-system-text-color, var(--app-appbar-ink));
+    --growstar-shell-muted: var(--growstar-shell-text);
+}
+body[data-app-colors~="appbar"] .growstar-appbar :is(.growstar-menu-toggle, .growstar-appbar-version) {
+    background: transparent;
+    color: var(--growstar-shell-text);
+}
+body[data-app-colors~="menu"] .growstar-nav-drawer {
+    background: var(--app-menu-color);
+    --growstar-shell-text: var(--app-system-text-color, var(--app-menu-ink));
+    --growstar-shell-muted: var(--growstar-shell-text);
+}
+body[data-app-colors~="menu"] .growstar-nav-drawer :is(.growstar-nav-footer, .growstar-nav-user,
+    .growstar-nav-close, .growstar-nav-user button) {
+    background: transparent;
+}
+body[data-app-colors~="menu"] .growstar-nav-drawer :is(.growstar-nav-section-title, .growstar-nav-submenu-label,
+    .growstar-nav-item, .growstar-nav-group-main, .growstar-nav-group-toggle, .growstar-nav-copy small,
+    .growstar-nav-submenu a, .growstar-nav-submenu a small, .growstar-nav-user-copy span,
+    .growstar-nav-user button, .growstar-nav-version strong) {
+    color: var(--growstar-shell-text);
+}
+body[data-app-colors~="menu"] .growstar-nav-drawer :is(.growstar-nav-item, .growstar-nav-submenu a):is(:hover, :focus-visible) {
+    background: color-mix(in srgb, currentColor 12%, transparent);
 }
 body[data-app-colors~="system-text"] {
     --text: var(--app-system-text-color);

@@ -1,34 +1,31 @@
-Growstar 3.18.9 – Sekundärfarbe, Schriften und Kachelschattierung
-Basis ist GitHub main (dc20077, Growstar 3.18.8) vom 07.12.2026.
+Growstar 3.18.10 – Eigene Farben für Menü und Einstellungsblöcke
+Basis ist GitHub main (d33cd55, Growstar 3.18.9) vom 07.12.2026.
 
-Öffne Einstellungen → App & Dashboard → App-Einstellungen.
+Öffne Einstellungen → App & Dashboard → App-Einstellungen → Hintergrund und Flächen.
 
-- Unter „Hintergrund“ lassen sich Seitenhintergrund und Sekundärfarbe für die
-  Container im Stationsdashboard sowie für Tabellen unabhängig einstellen.
-- Unter „Schrift“ lassen sich Farbe und Schriftart für System und Kacheln
-  getrennt auswählen. Verfügbar sind der Growstar-Standard, Arial, Georgia und
-  Courier New mit den jeweiligen Browser-Ersatzschriften.
-- Die Vorschau zeigt die gewählten Farben und Schriften sofort. Kacheln mit
-  eigener Farbe zeigen wieder eine Schattierung. Warnzustände behalten ihre
-  Signalfarben.
-- ↺ setzt das jeweilige Farbfeld zurück. „Growstar Standard“ setzt die jeweilige
-  Schriftart zurück. Automatischer Textkontrast greift bei leerer Schriftfarbe
-  auf Kacheln mit eigener Farbe. Speichern übernimmt das Design je Konto.
+- Die Sekundärfarbe färbt die Blöcke, in denen die App-Einstellungen stehen.
+- Eingabefelder, obere Menüleiste und Aufklappmenü haben eigene Farbwähler.
+- Die Fläche hinter den Kacheln und die Tabellen sind separat einstellbar.
+  Eine bisher gespeicherte gemeinsame Farbe wird zunächst für beide übernommen.
+- Individuelle Kachelfarben und Schriften lassen sich wie bisher einstellen.
+  Die Außenkacheln zeigen ihren Standardverlauf auf einer deckenden Fläche, bis
+  du eine eigene Farbe für die Gruppe oder die einzelne Kachel auswählst.
+- ↺ setzt das jeweilige Farbfeld zurück. Speichern übernimmt das Design je Konto.
 
 ZIP-Inhalt
 
-Das Archiv enthält die geänderten Dateien mit ihrer Ordnerstruktur und setzt
-Growstar 3.18.8 voraus. Falls der Patch noch auf GitHub übertragen werden soll,
-entpacke das Archiv in einen sauberen Checkout von main und committe die Dateien.
+Das Archiv enthält die geänderten Dateien und setzt Growstar 3.18.9 voraus.
+Falls der Patch noch auf GitHub übertragen werden soll, entpacke ihn in
+einen sauberen Checkout von main und committe die enthaltenen Dateien.
 
 Installation auf dem Raspberry Pi
 
-Sobald Version 3.18.9 auf GitHub main liegt, führe im Terminal aus:
+Sobald Version 3.18.10 auf GitHub main liegt, führe im Terminal aus:
 
 cd ~/growstar &&
 git switch main &&
 git pull --ff-only origin main &&
-test -f core/releases/r_3_18_9_app_surfaces_and_fonts.py &&
+test -f core/releases/r_3_18_10_app_surface_colors.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 

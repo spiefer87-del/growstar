@@ -29,7 +29,12 @@ _OPTIONS = {
 
 COLOR_FIELDS = {
     "background_color": ("Hintergrund", "#0f172a"),
-    "secondary_color": ("Sekundärfarbe für Container und Tabellen", "#1e293b"),
+    "settings_panel_color": ("Sekundärfarbe der Einstellungsblöcke", "#1b2638"),
+    "settings_input_color": ("Eingabefelder der App-Einstellungen", "#10192a"),
+    "appbar_color": ("Obere Menüleiste", "#080f1c"),
+    "menu_color": ("Aufklappmenü", "#0b1220"),
+    "secondary_color": ("Fläche hinter den Kacheln", "#1e293b"),
+    "table_color": ("Tabellen", "#172033"),
     "system_text_color": ("Schriftfarbe System", "#e5e7eb"),
     "tile_text_color": ("Schriftfarbe Kacheln", "#f8fafc"),
     "environment_color": ("Umgebungskacheln", "#1e293b"),
@@ -117,6 +122,9 @@ def read_app_preferences(user):
         for key, options in _OPTIONS.items()
     }
     preferences.update({key: _normalize_color(values.get(key)) for key in _COLOR_LABELS})
+    if "table_color" not in values:
+        # 3.18.9 used a single color for both tables and the tile grids.
+        preferences["table_color"] = preferences["secondary_color"]
     if preferences["background"] == "custom" and not preferences["background_color"]:
         preferences["background"] = "standard"
     return preferences
@@ -133,7 +141,8 @@ def validate_app_preferences(form, current=None):
         color = _normalize_color(raw)
         if raw and not color:
             raise ValueError(f"{label}: Bitte gib eine Farbe wie #ff69b4 ein.")
-        if color:
+        if color or key == "table_color":
+            # Keep an explicit table reset so reading it cannot reapply the old combined color.
             values[key] = color
     if values["background"] == "custom" and not values.get("background_color"):
         raise ValueError("Bitte wähle eine eigene Hintergrundfarbe oder eine Vorlage.")

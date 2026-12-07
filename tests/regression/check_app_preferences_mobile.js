@@ -37,7 +37,7 @@ const {chromium} = require('playwright');
             else if (pathname === '/api/tents') await route.fulfill({json: {tents: [{id: 'tent_2', name: 'Zelt 2'}]}});
             else if (pathname.endsWith('/state')) {
                 const on = {assigned: true, mode: 'ENV', physical_known: true, physical_on: true};
-                await route.fulfill({json: {temp: 23, hum: 56, devices: themed ? {
+                await route.fulfill({json: {temp: 23, hum: 56, outside_temp: 16.1, outside_hum: 48.4, devices: themed ? {
                     light: on, heating: {...on, safety_blocked: true},
                     vent: {...on, physical_on: false},
                     fan: blowerStopped ? {...on, env_phase: 'controller_idle', controller_readback: {motor_stopped: true}} : on,
@@ -133,7 +133,23 @@ const {chromium} = require('playwright');
         assert.equal(await page.locator('[data-preview-tile="device-on"] span').textContent(), 'Lüfter');
         await page.getByRole('button', {name: 'Farbe zurücksetzen: Ein, Lüfter', exact: true}).click();
         assert.equal(await style('[data-preview-tile="device-on"]', 'backgroundColor'), 'rgb(255, 105, 180)');
+        await page.locator('#color-settings_panel_color').fill('#f0ead6');
+        await page.locator('#color-settings_input_color').fill('#e6ccff');
+        await page.locator('#color-appbar_color').fill('#2b3146');
+        await page.locator('#color-menu_color').fill('#dad1e7');
         await page.locator('#color-secondary_color').fill('#254e58');
+        assert.equal(await style('.app-pref-form fieldset:first-of-type', 'backgroundColor'), 'rgb(240, 234, 214)');
+        assert.equal(await style('.app-pref-form fieldset:first-of-type legend', 'color'), 'rgb(0, 0, 0)');
+        assert.equal(await style('#app-background', 'backgroundColor'), 'rgb(230, 204, 255)');
+        assert.equal(await style('#color-background_color', 'backgroundColor'), 'rgb(230, 204, 255)');
+        assert.equal(await style('.growstar-appbar', 'backgroundColor'), 'rgb(43, 49, 70)');
+        await page.getByRole('button', {name: 'Growstar Navigation öffnen'}).click();
+        assert.equal(await style('.growstar-nav-drawer.is-open', 'backgroundColor'), 'rgb(218, 209, 231)');
+        assert.equal(await style('.growstar-nav-brand strong', 'color'), 'rgb(0, 0, 0)');
+        await page.keyboard.press('Escape');
+        await page.getByRole('button', {name: 'Farbe zurücksetzen: Sekundärfarbe der Einstellungsblöcke', exact: true}).click();
+        assert.equal(await style('.app-pref-form fieldset:first-of-type', 'backgroundColor'), 'rgb(27, 38, 56)');
+        assert.equal(await style('#app-background', 'backgroundColor'), 'rgb(230, 204, 255)');
         await page.locator('#color-system_text_color').fill('#fde68a');
         await page.locator('#system_font').selectOption('serif');
         await page.locator('#color-tile_text_color').fill('#add8e6');
@@ -173,9 +189,14 @@ const {chromium} = require('playwright');
         design = true;
         await page.reload();
         await page.waitForFunction(() => document.getElementById('light-state')?.textContent === 'EIN');
-        assert.equal(await style('body', 'backgroundColor'), 'rgb(255, 105, 180)');
-        assert.equal(await style('#env-grid', 'backgroundColor'), 'rgb(37, 78, 88)');
-        assert.equal(await style('#device-grid', 'backgroundColor'), 'rgb(37, 78, 88)');
+        assert.equal(await style('body', 'backgroundColor'), 'rgb(255, 0, 255)');
+        assert.equal(await style('#env-grid', 'backgroundColor'), 'rgb(0, 255, 255)');
+        assert.equal(await style('#device-grid', 'backgroundColor'), 'rgb(0, 255, 255)');
+        assert.equal(await style('#outside-temp-card', 'backgroundColor'), 'rgb(15, 23, 42)');
+        assert.equal(await style('#outside-hum-card', 'backgroundColor'), 'rgb(15, 23, 42)');
+        assert.match(await style('#outside-temp-card', 'backgroundImage'), /linear-gradient/);
+        assert.equal(await page.locator('#outside-temp-value').textContent(), '16.1');
+        assert.equal(await style('.growstar-appbar', 'backgroundColor'), 'rgb(43, 49, 70)');
         assert.equal(await style('.heading-content h1', 'color'), 'rgb(253, 230, 138)');
         assert.match(await style('.growstar-appbar', 'fontFamily'), /Georgia/);
         assert.equal(await style('#temp-card h2', 'color'), 'rgb(173, 216, 230)');

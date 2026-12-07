@@ -35,15 +35,20 @@
     <form id="app-pref-form" class="app-pref-form" method="post" action="{{ url_for('app_preferences_page') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <fieldset>
-            <legend>Hintergrund</legend>
+            <legend>Hintergrund und Flächen</legend>
             <label for="app-background">Hintergrundfarbe</label>
             <select id="app-background" name="background">
                 {% for key, label in backgrounds.items() %}
                 <option value="{{ key }}"{% if key == preferences.background %} selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
-            {{ color_input('background_color', 'Eigene Hintergrundfarbe', color_fields.background_color[1], 'background') }}
-            {{ color_input('secondary_color', color_fields.secondary_color[0], color_fields.secondary_color[1], 'secondary') }}
+            <div class="app-color-grid">
+                {{ color_input('background_color', 'Eigene Hintergrundfarbe', color_fields.background_color[1], 'background') }}
+                {% for key in ('settings_panel_color', 'settings_input_color', 'appbar_color', 'menu_color', 'secondary_color', 'table_color') %}
+                    {% set label, fallback = color_fields[key] %}
+                    {{ color_input(key, label, fallback, key.removesuffix('_color').replace('_', '-')) }}
+                {% endfor %}
+            </div>
         </fieldset>
         <fieldset>
             <legend>Schrift</legend>

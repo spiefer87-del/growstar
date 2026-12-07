@@ -17,7 +17,7 @@ from flask import Flask, url_for
 from werkzeug.routing import BuildError
 
 import db
-from auth.database import ADMIN_ROLE_NAME, assign_role, create_user, get_user_by_id, init_auth_db
+from auth.database import ADMIN_ROLE_NAME, assign_role, create_user, get_user_by_id, init_auth_db, save_app_preferences
 from auth.middleware import install_auth
 from core.config import DEFAULT_CONFIG
 from core.runtime import TentRuntime
@@ -185,16 +185,29 @@ def main():
             assert '#device-grid #fan-card.off' in reset and '--app-device-on-color:#ff69b4' in reset
             print("✅ Freie Farben und Kontrast je Konto, ungültige CSS-Werte und Rücksetzen einzelner Farben geprüft")
 
-            design = dict(colors, background_color="#ff69b4", secondary_color="#254e58",
+            save_app_preferences(editor_id, dict(prefs, secondary_color="#00ffff"))
+            legacy_design = editor.get(station_url).text
+            assert '--app-secondary-color:#00ffff' in legacy_design and '--app-table-color:#00ffff' in legacy_design
+            assert editor.post(settings_url, data=dict(prefs, csrf_token="test-csrf", table_color="")).status_code == 303
+            reset_table = editor.get(station_url).text
+            assert '--app-secondary-color:#00ffff' in reset_table and '--app-table-color:' not in reset_table
+
+            design = dict(colors, background_color="#ff00ff", secondary_color="#00ffff",
+                          table_color="#254e58", settings_panel_color="#f0ead6", settings_input_color="#e6ccff",
+                          appbar_color="#2b3146", menu_color="#dad1e7",
                           system_text_color="#fde68a", system_font="serif",
-                          tile_text_color="#add8e6", tile_font="mono")
-            for key, invalid in [('secondary_color', 'red'), ('system_text_color', '#123'),
+                          tile_text_color="#add8e6", tile_font="mono", **{"tile_outside-temp_color": ""})
+            for key, invalid in [('secondary_color', 'red'), ('settings_panel_color', 'transparent'),
+                                 ('table_color', 'blue'), ('settings_input_color', '#0'),
+                                 ('appbar_color', '#12345678'), ('menu_color', 'blue'), ('system_text_color', '#123'),
                                  ('tile_text_color', 'inherit'), ('tile_font', 'serif; color:red')]:
                 assert editor.post(settings_url, data=dict(design, **{key: invalid})).status_code == 400
             assert editor.post(settings_url, data=design).status_code == 303
             station_design = sign_in(app, editor_id).get(station_url).text
             reader_design = reader.get(station_url).text
-            for token in ('--app-background-color:#ff69b4', '--app-secondary-color:#254e58',
+            for token in ('--app-background-color:#ff00ff', '--app-secondary-color:#00ffff',
+                          '--app-table-color:#254e58', '--app-settings-panel-color:#f0ead6',
+                          '--app-settings-input-color:#e6ccff', '--app-appbar-color:#2b3146', '--app-menu-color:#dad1e7',
                           '--app-system-text-color:#fde68a', '--app-system-font:Georgia, serif',
                           '--app-tile-text-color:#add8e6', '--app-tile-font:'):
                 assert token in station_design and token not in reader_design
@@ -212,8 +225,8 @@ def main():
             assert editor.post(settings_url, data=dict(design, tile_font="standard", tile_text_color="")).status_code == 303
             reset_design = editor.get(station_url).text
             assert '--app-tile-font:' not in reset_design and '--app-tile-text-color:' not in reset_design
-            assert '--app-system-font:Georgia, serif' in reset_design and '--app-secondary-color:#254e58' in reset_design
-            print("✅ Sekundärfarbe, Schriftfarben und Schriftarten unabhängig je Konto gespeichert und zurückgesetzt")
+            assert '--app-system-font:Georgia, serif' in reset_design and '--app-secondary-color:#00ffff' in reset_design
+            print("✅ Flächenfarben und Schriften je Konto gespeichert, alte Tabellenfarbe übernommen und einzeln zurückgesetzt")
 
             print("✅ Schreibrechte, getrennte Kachelwahl, Stationstrennung, Teilupdate, Wertebereich und veraltete Dialoge geprüft")
 
