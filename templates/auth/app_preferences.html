@@ -44,7 +44,7 @@
             </select>
             <div class="app-color-grid">
                 {{ color_input('background_color', 'Eigene Hintergrundfarbe', color_fields.background_color[1], 'background') }}
-                {% for key in ('settings_panel_color', 'settings_input_color', 'appbar_color', 'menu_color', 'secondary_color', 'table_color') %}
+                {% for key in ('settings_panel_color', 'settings_input_color', 'appbar_color', 'menu_color', 'secondary_color', 'table_color', 'button_color', 'station_card_color') %}
                     {% set label, fallback = color_fields[key] %}
                     {{ color_input(key, label, fallback, key.removesuffix('_color').replace('_', '-')) }}
                 {% endfor %}
@@ -61,12 +61,12 @@
             <legend>Kachelfarben im Stationsdashboard</legend>
             <p>Wähle jede Farbe getrennt. Leere Felder übernehmen die Standardfarbe, ↺ setzt die jeweilige Farbe zurück.</p>
             <div class="app-color-preview" aria-label="Live-Vorschau deiner Kachelfarben">
-                {% for role, name, value in [('environment', 'Temperatur', '22 °C'), ('outside', 'Außen', '16 °C'), ('device-on', 'Gerät', 'EIN'), ('device-off', 'Gerät', 'AUS')] %}
+                {% for role, name, value in [('environment', 'Temperatur', '22 °C'), ('outside', 'Außen', '16 °C'), ('device-on', 'Gerät', 'EIN'), ('device-off', 'Gerät', 'AUS'), ('device-disabled', 'Gerät', 'DEAKTIVIERT')] %}
                 <div class="app-preview-tile" data-preview-tile="{{ role }}"><span>{{ name }}</span><strong>{{ value }}</strong></div>
                 {% endfor %}
             </div>
             <div class="app-color-grid">
-                {% for key in ('environment_color', 'outside_color', 'device_on_color', 'device_off_color') %}
+                {% for key in ('environment_color', 'outside_color', 'device_on_color', 'device_off_color', 'device_disabled_color') %}
                     {% set label, fallback = color_fields[key] %}
                     {{ color_input(key, label, fallback, key.removesuffix('_color').replace('_', '-')) }}
                 {% endfor %}
@@ -83,13 +83,14 @@
             </details>
             <details class="app-color-details">
                 <summary>Einzelne Gerätekacheln</summary>
-                <p>Je Gerät kannst du „Ein“ und „Aus“ unabhängig anpassen. Die Farben gelten für dein Konto in allen Stationen.</p>
+                <p>Je Gerät kannst du „Ein“, „Aus“ und „Deaktiviert“ unabhängig anpassen. Die Farben gelten für dein Konto in allen Stationen.</p>
                 {% for tile, label in device_tile_colors.items() %}
                 <details class="app-color-device">
                     <summary>{{ label }}</summary>
                     <div class="app-color-grid">
                         {{ color_input('tile_' ~ tile ~ '_on_color', 'Ein', color_fields.device_on_color[1], 'device-on', label) }}
                         {{ color_input('tile_' ~ tile ~ '_off_color', 'Aus', color_fields.device_off_color[1], 'device-off', label) }}
+                        {{ color_input('tile_' ~ tile ~ '_disabled_color', 'Deaktiviert', color_fields.device_disabled_color[1], 'device-disabled', label) }}
                     </div>
                 </details>
                 {% endfor %}

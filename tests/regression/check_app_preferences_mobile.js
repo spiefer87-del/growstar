@@ -22,6 +22,8 @@ const {chromium} = require('playwright');
             } else if (pathname === '/account/app' || pathname === station) {
                 const fixture = pathname === '/account/app' ? 'preferences.html' : design ? 'station-design.html' : themed ? 'station-themed.html' : both ? 'station-both.html' : 'station.html';
                 await route.fulfill({path: path.join(fixtures, fixture)});
+            } else if (pathname === '/grow-control') {
+                await route.fulfill({path: path.join(fixtures, 'overview-themed.html')});
             } else if (pathname === '/admin/roles') {
                 await route.fulfill({path: path.join(fixtures, 'roles-design.html')});
             } else if (pathname.endsWith('/quick-setpoints')) {
@@ -34,11 +36,11 @@ const {chromium} = require('playwright');
                     tolerance_limits: {temp: [0, 10], hum: [0, 30]},
                     limits: {MIN_TEMP: 17, MAX_TEMP: 30, MIN_HUM: 35, MAX_HUM: 80}}});
             } else if (pathname.endsWith('/config')) await route.fulfill({json: {config: {}}});
-            else if (pathname === '/api/tents') await route.fulfill({json: {tents: [{id: 'tent_2', name: 'Zelt 2'}]}});
+            else if (pathname === '/api/tents') await route.fulfill({json: {tents: [{id: 'tent_2', name: 'Zelt 2', runtime_loaded: true, control_enabled: true}]}});
             else if (pathname.endsWith('/state')) {
                 const on = {assigned: true, mode: 'ENV', physical_known: true, physical_on: true};
                 await route.fulfill({json: {temp: 23, hum: 56, outside_temp: 16.1, outside_hum: 48.4, devices: themed ? {
-                    light: on, heating: {...on, safety_blocked: true},
+                    light: on, heating: {...on, safety_blocked: true}, dehumidifier: {mode: 'OFF', assigned: true},
                     vent: {...on, physical_on: false},
                     fan: blowerStopped ? {...on, env_phase: 'controller_idle', controller_readback: {motor_stopped: true}} : on,
                 } : {}}});
@@ -133,6 +135,12 @@ const {chromium} = require('playwright');
         assert.equal(await page.locator('[data-preview-tile="device-on"] span').textContent(), 'Lüfter');
         await page.getByRole('button', {name: 'Farbe zurücksetzen: Ein, Lüfter', exact: true}).click();
         assert.equal(await style('[data-preview-tile="device-on"]', 'backgroundColor'), 'rgb(255, 105, 180)');
+        await page.locator('#color-device_disabled_color').fill('#ffcc00');
+        assert.equal(await style('[data-preview-tile="device-disabled"]', 'backgroundColor'), 'rgb(255, 204, 0)');
+        await page.getByRole('button', {name: 'Farbe zurücksetzen: Geräte: Deaktiviert', exact: true}).click();
+        assert.equal(await page.locator('#color-device_disabled_color').inputValue(), '');
+        await page.locator('#color-button_color').fill('#d2f0f8');
+        assert.equal(await style('.app-pref-actions button', 'backgroundColor'), 'rgb(210, 240, 248)');
         await page.locator('#color-settings_panel_color').fill('#f0ead6');
         await page.locator('#color-settings_input_color').fill('#e6ccff');
         await page.locator('#color-appbar_color').fill('#2b3146');
@@ -146,6 +154,7 @@ const {chromium} = require('playwright');
         await page.getByRole('button', {name: 'Growstar Navigation öffnen'}).click();
         assert.equal(await style('.growstar-nav-drawer.is-open', 'backgroundColor'), 'rgb(218, 209, 231)');
         assert.equal(await style('.growstar-nav-brand strong', 'color'), 'rgb(0, 0, 0)');
+        await page.locator('#growstar-navigation-overlay.is-open').waitFor();
         await page.keyboard.press('Escape');
         await page.getByRole('button', {name: 'Farbe zurücksetzen: Sekundärfarbe der Einstellungsblöcke', exact: true}).click();
         assert.equal(await style('.app-pref-form fieldset:first-of-type', 'backgroundColor'), 'rgb(27, 38, 56)');
@@ -177,6 +186,13 @@ const {chromium} = require('playwright');
         assert.equal(await style('#outside-temp-card', 'backgroundColor'), 'rgb(255, 205, 89)');
         assert((await style('#heating-card', 'backgroundImage')).includes('linear-gradient'));
         assert.equal(await page.locator('#heating-state').textContent(), 'SAFE AUS');
+        assert.equal(await page.locator('#dehumidifier-state').textContent(), 'DEAKTIVIERT');
+        assert.equal(await style('#dehumidifier-card', 'backgroundColor'), 'rgb(100, 34, 121)');
+        assert.equal(await style('#humidifier-card', 'backgroundColor'), 'rgb(255, 204, 0)');
+        for (const selector of ['.back-link', '.header-camera-link', '.tent-switcher', '.growstar-menu-toggle']) {
+            assert.equal(await style(selector, 'backgroundColor'), 'rgb(210, 240, 248)');
+            assert.equal(await style(selector, 'color'), 'rgb(0, 0, 0)');
+        }
         blowerStopped = true;
         await page.waitForFunction(() => document.getElementById('fan-state')?.textContent === '0 %');
         assert.equal(await style('#fan-card', 'backgroundColor'), 'rgb(10, 10, 10)');
@@ -207,6 +223,12 @@ const {chromium} = require('playwright');
         await page.goto('http://growstar.test/admin/roles');
         assert.equal(await style('table', 'backgroundColor'), 'rgb(37, 78, 88)');
         assert.equal(await style('table th:first-child', 'color'), 'rgb(253, 230, 138)');
+        await page.goto('http://growstar.test/grow-control');
+        await page.getByRole('link', {name: 'Zelt 2 öffnen'}).waitFor();
+        assert.equal(await style('.tent-card', 'backgroundColor'), 'rgb(255, 238, 204)');
+        assert.equal(await style('.tent-card .tent-id', 'color'), 'rgb(0, 0, 0)');
+        assert.equal(await style('.tent-values-outside .tent-value:first-child strong', 'color'), 'rgb(0, 0, 0)');
+        assert(await widthFits());
         assert.deepEqual(errors, []);
         console.log('✅ Mobil: Farben, Verläufe, Schriften, Vorschau, Tabellen, Lüfterkachel und Sollwertdialog geprüft');
     } finally { await browser.close(); }

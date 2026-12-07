@@ -35,12 +35,15 @@ COLOR_FIELDS = {
     "menu_color": ("Aufklappmenü", "#0b1220"),
     "secondary_color": ("Fläche hinter den Kacheln", "#1e293b"),
     "table_color": ("Tabellen", "#172033"),
+    "button_color": ("Buttons und Stationsauswahl", "#273449"),
+    "station_card_color": ("Karten in der Übersicht „Grow-Stationen“", "#1e293b"),
     "system_text_color": ("Schriftfarbe System", "#e5e7eb"),
     "tile_text_color": ("Schriftfarbe Kacheln", "#f8fafc"),
     "environment_color": ("Umgebungskacheln", "#1e293b"),
     "outside_color": ("Außenkacheln", "#172b43"),
     "device_on_color": ("Geräte: Ein", "#167b41"),
     "device_off_color": ("Geräte: Aus", "#243247"),
+    "device_disabled_color": ("Geräte: Deaktiviert", "#7c2d12"),
 }
 ENV_TILE_COLORS = {
     "temp": "Temperatur",
@@ -63,7 +66,7 @@ DEVICE_TILE_COLORS = {
 _TILE_FIELDS = {
     **{f"tile_{tile}_color": (tile, "env", label) for tile, label in ENV_TILE_COLORS.items()},
     **{f"tile_{tile}_{state}_color": (tile, state, f"{label}: {title}")
-       for tile, label in DEVICE_TILE_COLORS.items() for state, title in (("on", "Ein"), ("off", "Aus"))},
+       for tile, label in DEVICE_TILE_COLORS.items() for state, title in (("on", "Ein"), ("off", "Aus"), ("disabled", "Deaktiviert"))},
 }
 _COLOR_LABELS = {
     **{key: label for key, (label, _) in COLOR_FIELDS.items()},

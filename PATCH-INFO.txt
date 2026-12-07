@@ -1,32 +1,19 @@
-Growstar 3.18.10 – Eigene Farben für Menü und Einstellungsblöcke
-Basis ist GitHub main (d33cd55, Growstar 3.18.9) vom 07.12.2026.
+Growstar 3.18.11 – Farben für deaktivierte Geräte, Buttons und Grow-Stationen
+Basis: GitHub main (ba181f6, Growstar 3.18.10)
 
-Öffne Einstellungen → App & Dashboard → App-Einstellungen → Hintergrund und Flächen.
+Unter Einstellungen → App & Dashboard → App-Einstellungen:
+- Hintergrund und Flächen: Buttons und Stationsauswahl sowie Karten in der Übersicht „Grow-Stationen“.
+- Kachelfarben im Stationsdashboard: „Geräte: Deaktiviert“ für die Gruppe oder „Deaktiviert“ je Einzelgerät.
+- Ein leeres Feld verwendet die Standarddarstellung. ↺ setzt das Farbfeld zurück.
+- Die Farben werden pro Konto gespeichert.
 
-- Die Sekundärfarbe färbt die Blöcke, in denen die App-Einstellungen stehen.
-- Eingabefelder, obere Menüleiste und Aufklappmenü haben eigene Farbwähler.
-- Die Fläche hinter den Kacheln und die Tabellen sind separat einstellbar.
-  Eine bisher gespeicherte gemeinsame Farbe wird zunächst für beide übernommen.
-- Individuelle Kachelfarben und Schriften lassen sich wie bisher einstellen.
-  Die Außenkacheln zeigen ihren Standardverlauf auf einer deckenden Fläche, bis
-  du eine eigene Farbe für die Gruppe oder die einzelne Kachel auswählst.
-- ↺ setzt das jeweilige Farbfeld zurück. Speichern übernimmt das Design je Konto.
-
-ZIP-Inhalt
-
-Das Archiv enthält die geänderten Dateien und setzt Growstar 3.18.9 voraus.
-Falls der Patch noch auf GitHub übertragen werden soll, entpacke ihn in
-einen sauberen Checkout von main und committe die enthaltenen Dateien.
-
-Installation auf dem Raspberry Pi
-
-Sobald Version 3.18.10 auf GitHub main liegt, führe im Terminal aus:
+Das Archiv enthält alle geänderten Dateien. Entpacke sie in den Growstar-Checkout
+und übernimm sie auf GitHub in main. Danach auf dem Raspberry Pi:
 
 cd ~/growstar &&
 git switch main &&
 git pull --ff-only origin main &&
-test -f core/releases/r_3_18_10_app_surface_colors.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
-Lade anschließend Growstar im Browser neu.
+Eine Datenbankmigration ist nicht nötig.

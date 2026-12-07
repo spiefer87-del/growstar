@@ -114,6 +114,25 @@ body[data-app-colors~="secondary"] :is(#env-grid, #device-grid, .app-color-previ
     border-radius: 16px;
     padding: clamp(6px, 1.5vw, 14px);
 }
+body[data-app-colors~="station-card"] .tent-overview-grid .tent-card {
+    background: var(--app-station-card-color);
+    color: var(--app-station-card-ink);
+    --muted: var(--app-station-card-ink);
+}
+body[data-app-colors~="station-card"] .tent-card :is(.tent-outside-heading, .tent-values-outside .tent-value strong) {
+    color: inherit;
+}
+body[data-app-colors~="station-card"] .tent-card .tent-value {
+    background: color-mix(in srgb, var(--app-station-card-color) 92%, var(--app-station-card-ink));
+}
+body[data-app-colors~="station-card"] .tent-values-outside .tent-value {
+    border-color: color-mix(in srgb, var(--app-station-card-ink) 35%, transparent);
+}
+body[data-app-colors~="station-card"] .tent-values-outside .tent-value span { color: inherit; }
+body[data-app-colors~="station-card"] .tent-mode-badge.live { background: #14382d; }
+body[data-app-colors~="station-card"] .tent-mode-badge.shadow { background: #31204f; }
+body[data-app-colors~="station-card"] .tent-mode-badge.arming { background: #432b10; }
+
 body[data-app-colors~="table"] [data-growstar-app-content] :is(.table-wrap, .pm-table-wrap, table) {
     background-color: var(--app-table-color);
     color: var(--app-system-text-color, var(--app-table-ink));
@@ -165,6 +184,25 @@ body[data-app-colors~="menu"] .growstar-nav-drawer :is(.growstar-nav-section-tit
 body[data-app-colors~="menu"] .growstar-nav-drawer :is(.growstar-nav-item, .growstar-nav-submenu a):is(:hover, :focus-visible) {
     background: color-mix(in srgb, currentColor 12%, transparent);
 }
+body[data-app-colors~="button"] :is(.growstar-appbar .growstar-menu-toggle, .growstar-nav-drawer .growstar-nav-close),
+body[data-app-colors~="button"] [data-growstar-app-content] :is(
+    .back-link, .back-button, .system-link, .header-camera-link, .tent-switcher,
+    .icon-button, .admin-button, .logout-button, .app-pref-actions button, .app-pref-actions a,
+    .button:not(.danger, .warning, .delete)
+) {
+    background: var(--app-button-color);
+    color: var(--app-button-ink);
+    border-color: color-mix(in srgb, currentColor 28%, transparent);
+}
+body[data-app-colors~="button"] :is(.growstar-appbar .growstar-menu-toggle, .growstar-nav-drawer .growstar-nav-close):is(:hover, :focus-visible),
+body[data-app-colors~="button"] [data-growstar-app-content] :is(
+    .back-link, .back-button, .system-link, .header-camera-link, .tent-switcher,
+    .icon-button, .admin-button, .logout-button, .app-pref-actions button, .app-pref-actions a,
+    .button:not(.danger, .warning, .delete)
+):is(:hover, :focus-visible) {
+    background: color-mix(in srgb, var(--app-button-color) 92%, var(--app-button-ink));
+    border-color: currentColor;
+}
 body[data-app-colors~="system-text"] {
     --text: var(--app-system-text-color);
     --muted: var(--app-system-text-color);
@@ -214,13 +252,17 @@ body[data-app-colors~="device-off"] :is(#device-grid .card.device.off, [data-pre
     background: var(--app-tile-shading), var(--app-device-off-color);
     --app-tile-ink: var(--app-device-off-ink);
 }
+body[data-app-colors~="device-disabled"] :is(#device-grid .card.device.disabled, [data-preview-tile="device-disabled"]) {
+    background: var(--app-tile-shading), var(--app-device-disabled-color);
+    --app-tile-ink: var(--app-device-disabled-ink);
+}
 .app-color-grid, .app-color-preview {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
     gap: 12px;
 }
 .app-color-preview {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     margin: 0 0 12px;
 }
 .app-preview-tile {
@@ -242,6 +284,7 @@ body[data-app-colors~="device-off"] :is(#device-grid .card.device.off, [data-pre
 [data-preview-tile="outside"] { background: var(--app-tile-shading), #172b43; }
 [data-preview-tile="device-on"] { background: linear-gradient(135deg, #14532d, #16a34a); }
 [data-preview-tile="device-off"] { background: linear-gradient(135deg, #0f172a, #334155); }
+[data-preview-tile="device-disabled"] { background: linear-gradient(135deg, #431407, #7c2d12); }
 .app-color-row {
     display: grid;
     grid-template-columns: 50px minmax(0, 1fr) 44px;

@@ -160,21 +160,40 @@ def main():
                 assert editor.post(settings_url, data=dict(prefs, csrf_token="test-csrf", humidity_action="quick")).status_code == 303
                 Path(fixture_dir, 'station-both.html').write_text(editor.get(station_url).text, encoding='utf-8')
 
+            settings = editor.get(settings_url).text
+            for key in ("device_disabled_color", "tile_dehumidifier_disabled_color", "button_color", "station_card_color"):
+                assert f'name="{key}"' in settings
             colors = dict(prefs, csrf_token="test-csrf", background="custom",
                           background_color="#000000", device_on_color="#FF69B4",
                           device_off_color="#000000", environment_color="#ffffff",
+                          device_disabled_color="#ffcc00", button_color="#d2f0f8", station_card_color="#ffeecc",
+                          tile_dehumidifier_disabled_color="#642279",
                           **{"tile_fan_on_color": "#008b8b", "tile_fan_off_color": "#0a0a0a",
                              "tile_temp_color": "#eae6ff", "tile_outside-temp_color": "#ffcd59"})
             disallowed = dict(colors, device_on_color="#123456; color: red")
             assert editor.post(settings_url, data=disallowed).status_code == 400
+            for key in ("device_disabled_color", "tile_dehumidifier_disabled_color", "button_color", "station_card_color"):
+                assert editor.post(settings_url, data=dict(colors, **{key: "#aabbcc!important"})).status_code == 400
             assert editor.post(settings_url, data=dict(colors, background_color="")).status_code == 400
             assert editor.post(settings_url, data=colors).status_code == 303
-            themed = sign_in(app, editor_id).get(station_url).text
+            with patch.object(dashboard, "growcam_for_tent", return_value={"camera_id": "test", "name": "Kamera"}):
+                themed = sign_in(app, editor_id).get(station_url).text
+            assert 'class="header-camera-link"' in themed
             assert 'data-app-background="custom"' in themed
             assert '--app-device-on-color:#ff69b4;--app-device-on-ink:#000000' in themed
             assert '--app-device-off-color:#000000;--app-device-off-ink:#ffffff' in themed
             assert '#device-grid #fan-card.on' in themed and '#device-grid #fan-card.off' in themed
             assert '#env-grid #temp-card.env' in themed and '#env-grid #outside-temp-card.env' in themed
+            assert '#device-grid #dehumidifier-card.disabled' in themed
+            overview = editor.get('/grow-control')
+            assert overview.status_code == 200 and 'tent-overview-grid' in overview.text
+            for token in ('--app-device-disabled-color:#ffcc00;--app-device-disabled-ink:#000000',
+                          '--app-button-color:#d2f0f8;--app-button-ink:#000000',
+                          '--app-station-card-color:#ffeecc;--app-station-card-ink:#000000'):
+                assert token in themed and token in overview.text
+                assert token not in reader.get(station_url).text
+            if fixture_dir:
+                Path(fixture_dir, 'overview-themed.html').write_text(overview.text, encoding='utf-8')
             assert '--app-device-on-color' not in reader.get(station_url).text
             assert 'data-quick-setpoint="temp"' in themed
             if fixture_dir:
@@ -183,6 +202,12 @@ def main():
             reset = editor.get(station_url).text
             assert '#device-grid #fan-card.on' not in reset
             assert '#device-grid #fan-card.off' in reset and '--app-device-on-color:#ff69b4' in reset
+            assert editor.post(settings_url, data=dict(colors, button_color="", station_card_color="",
+                               device_disabled_color="", tile_dehumidifier_disabled_color="")).status_code == 303
+            unthemed = editor.get(station_url).text
+            for token in ("--app-button-color:", "--app-station-card-color:", "--app-device-disabled-color:",
+                          "#device-grid #dehumidifier-card.disabled"):
+                assert token not in unthemed
             print("✅ Freie Farben und Kontrast je Konto, ungültige CSS-Werte und Rücksetzen einzelner Farben geprüft")
 
             save_app_preferences(editor_id, dict(prefs, secondary_color="#00ffff"))
