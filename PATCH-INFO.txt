@@ -1,14 +1,21 @@
-Growstar 3.18.0 – Geräteprofile für Tag und Nacht
+Growstar 3.18.1 – Zusatzgerätenamen und Profilabstände
 
-Auf dem Laptop entpacken und alle enthaltenen Programmordner mit gleicher Struktur nach GitHub main hochladen/committen. Installation und Bedienung: docs/PROFILE_DEVICES.md
+Basis: spiefer87-del/growstar main, Commit bec1bd3b57bc14dc0791dbff357933f4d7849bb9 (3.18.0).
 
-Auf Raspberry Pi Connect nach dem GitHub-Commit:
+Fix 1: Beim Dashboard-Sortieren werden Kacheln vorübergehend aus dem DOM genommen. Eigene Zusatzgerätenamen wurden genau während dieser Phase per document.getElementById gesucht und deshalb nicht eingesetzt. Die Beschriftung verwendet jetzt die gespeicherten Kachelreferenzen – auch für ausgeblendete Kacheln. Es werden keine Gerätenamen fest einprogrammiert oder gespeicherte Einstellungen überschrieben.
+
+Fix 2: Geräte · Tag und Nacht steht jetzt innerhalb desselben grid-Containers wie Sonnenverlauf und die übrigen Profilmenüs. Damit gilt derselbe Abstand von 16 CSS-Pixeln ohne zusätzlichen Sonderabstand.
+
+Installation wie gewohnt: ZIP auf dem Laptop entpacken und die enthaltenen Dateien mit gleicher Ordnerstruktur nach GitHub main hochladen/committen. Nicht die ZIP selbst als Ersatz für die Programmdateien hochladen.
+
+Danach auf dem Raspberry über Pi Connect:
+
 cd /home/pi5/growstar && \
 git pull --ff-only origin main && \
-python3 tests/regression/check_profile_devices.py && \
-python3 tests/regression/check_profile_draft_management.py && \
-python3 tests/regression/check_fan_env_hysteresis.py && \
+python3 tests/regression/check_profile_settings_accordion.py && \
 sudo systemctl restart growstar && \
 sudo systemctl status growstar --no-pager -l
 
-Laufzeit-Konfigurationen vor dem Update sichern; keine config.json, profiles.json oder tent_configs/ enthalten. Profilseite nach Installation neu laden.
+Dashboard und Profilseite danach neu laden (in der APK gegebenenfalls Menü → Neu laden). Falls die alten Titel noch zu sehen sind, die Seite vollständig neu öffnen.
+
+Prüfung: Chromium-Browsertest mit gespeicherten Namen, ausgeblendeten Kacheln, Namenswechsel, Standardnamen und sicherer Textausgabe. Profilabstände bei 390 und 1024 Pixel Breite gemessen. Der Test schlägt auf dem vorherigen main-Stand fehl und besteht mit der Korrektur. Profilmenü- und Release-Loader-Tests erfolgreich. Keine Live-Installation auf dem Raspberry erfolgt.

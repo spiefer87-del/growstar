@@ -699,7 +699,10 @@ h3 {
     function updateAuxTitles(labels) {
         DEVICE_LABELS = {...(labels || {})};
         AUX_DEVICES.forEach(device => {
-            const title = document.getElementById(`${device}-title`);
+            // Sorting temporarily detaches cards from the document. Use the
+            // retained element so hidden and visible cards receive the name.
+            const title = DEV_CARDS[device]?.querySelector(`#${device}-title`)
+                || document.getElementById(`${device}-title`);
             if(title) title.textContent = `${AUX_ICONS[device]} ${deviceDisplayName(device)}`;
         });
     }
