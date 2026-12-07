@@ -56,6 +56,16 @@ SCHEMAS = {
 }
 
 
+def is_blower_motor_stop(setpoints):
+    """Internal standstill command, separate from the editable 25–100% range."""
+    return (
+        isinstance(setpoints, dict)
+        and set(setpoints) == {"level"}
+        and type(setpoints["level"]) in (int, float)
+        and setpoints["level"] == 0
+    )
+
+
 def controller_schema_for_family(family, capabilities=None):
     """Return one family schema, optionally restricted to capabilities."""
 

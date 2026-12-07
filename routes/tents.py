@@ -212,6 +212,15 @@ def _controller_readback(runtime, device):
         if field in effective:
             result[field] = effective[field]
 
+    if device == "fan" and device_id == "blower":
+        # Do not infer motor standstill from the last written command or the
+        # stored controller speed; only show it when the live state reports it.
+        observed_live = observed.get("live") or {}
+        result["motor_stopped"] = bool(
+            observed.get("controller_online")
+            and observed_live.get("on") in (0, "0")
+        )
+
     # GGS getDevSta liefert für den Ventilator den Live-Level, aber keinen
     # aktuellen shakeLevel/Oszillations-Istwert. Ein älterer setConfigField-
     # Block im kanonischen Read-Model darf deshalb nicht als Live-Oszillation
@@ -309,6 +318,8 @@ def _state_snapshot(runtime):
             "controller_readback": _controller_readback(runtime, device),
             "vpd_control": vpd_device_context(device, runtime=runtime),
         }
+
+    devices["fan"]["env_phase"] = live.get("fan_env_phase")
 
     return {
         "tent_id": runtime.tent_id,

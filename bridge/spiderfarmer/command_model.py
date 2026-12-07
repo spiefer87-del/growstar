@@ -17,6 +17,7 @@ from pathlib import Path
 
 from core.controller_setpoints import (
     controller_schema_for_family,
+    is_blower_motor_stop,
     normalize_controller_setpoints,
 )
 
@@ -314,7 +315,7 @@ def compile_manual_fan_command(*, pid, setpoints):
     )
 
 
-def _confirmed_manual_blower_payload(pid, normalized_setpoints, *, diagnostic=None):
+def _confirmed_manual_blower_payload(pid, normalized_setpoints, *, diagnostic=None, motor_on=True):
     """Build the controller-confirmed manual blower command without capture data.
 
     Real-controller tests in SF.4D.10 confirmed that the GGS blower accepts the
@@ -328,11 +329,11 @@ def _confirmed_manual_blower_payload(pid, normalized_setpoints, *, diagnostic=No
 
     blower_block = {
         "modeType": 0,
-        "mOnOff": 1,
+        "mOnOff": int(motor_on),
     }
     changed_fields = {
         "modeType": 0,
-        "mOnOff": 1,
+        "mOnOff": int(motor_on),
     }
 
     for name, value in normalized_setpoints.items():
@@ -489,6 +490,13 @@ def compile_controller_command(
     if not field_map:
         raise SpiderFarmerCommandError(
             f"Modul {module!r} wird noch nicht geschrieben"
+        )
+
+    if module == "blower" and is_blower_motor_stop(setpoints):
+        # Stop only the GGS motor output. Leave the last valid mLevel intact;
+        # motor-off is not an operating speed below the supported range.
+        return _confirmed_manual_blower_payload(
+            pid, {}, motor_on=False, diagnostic="blower_motor_stop",
         )
 
     normalized_setpoints = _normalize_command_setpoints(

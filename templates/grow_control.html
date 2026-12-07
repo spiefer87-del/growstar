@@ -784,6 +784,9 @@ h3 {
             ? "EIN"
             : action.power === false ? "AUS" : "--";
         const level = optionalNumber(action.controller?.level);
+        if (device === "fan" && action.power === true && level === 0) {
+            return `${label}: 0 % angefordert · Strom an`;
+        }
         return `${label} ${power}` + (
             action.power === true && Number.isFinite(level)
                 ? ` · Stufe ${level}`
@@ -1077,7 +1080,19 @@ h3 {
             const on = Boolean(device.physical_on);
             label.textContent = on ? "EIN" : "AUS";
             card.className = on ? "card device on" : "card device off";
-            if (on && detail) {
+            const blowerIdle = name === "fan" && mode === "ENV" && on && (
+                device.env_phase === "controller_idle" ||
+                (vpd.participating && vpd.ready && !vpd.fallback &&
+                    vpd.action?.power === true && vpd.action?.controller?.level === 0)
+            );
+            if (blowerIdle) {
+                const stopped = device.controller_readback?.motor_stopped === true;
+                if (stopped) {
+                    label.textContent = "0 %";
+                    card.className = "card device off";
+                }
+                detailText = stopped ? "Motor aus · Controller versorgt" : "0 % angefordert · Strom an";
+            } else if (on && detail) {
                 detailText = controllerDetail(
                     name,
                     device.controller_readback,

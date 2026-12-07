@@ -1,11 +1,12 @@
-Growstar 3.18.6 – Plus/Minus und Regel-Toleranzen im Schnellmenü
-Basis: GitHub main b1e0e43 (3.18.5), 07.12.2026
+Growstar 3.18.7 – GGS bleibt bei ausgeschalteter Grundlüftung versorgt
+Basis: GitHub main 8801636 (3.18.6), 07.12.2026
 
-- Tag- und Nacht-Sollwerte sowie Regel-Toleranzen per Tipp einstellen oder direkt eingeben.
-- Schrittweite: 0,1 °C oder 1 Prozentpunkt Luftfeuchtigkeit.
-- Die jeweilige untere/obere Regelschwelle aktualisiert sich sofort (Sollwert minus/plus Toleranz).
-- Die Schwellen zeigen die klassische Berechnung. Rampen, VPD-Automatik, Gerätemodi und Schutzgrenzen können das Schalten beeinflussen.
-- Änderungen werden erst beim Speichern an der geöffneten Station übernommen. Profilvorlagen und Alarmgrenzen werden nicht geändert.
+Im regulären Leerlauf ohne Abluftbedarf bleibt bei zugewiesenem Spider-Farmer-GGS-Gebläse
+und ausgeschalteter Grundlüftung das Relais eingeschaltet. Der GGS schaltet nur den
+Motorausgang ab. Bei Abluftbedarf wird die normale ENV-Regelleistung wieder gesetzt.
+Eine vorhandene GGS-Zuordnung und eine gültige Regelleistung müssen gespeichert sein.
+Ohne passende Zuordnung bleibt der bisherige Relaisbetrieb bestehen. Explizites AUS,
+fehlende Regel-Sensordaten und Schutzabschaltungen behalten ihre bisherige Funktion.
 
 Installation:
 1. Archiv ins lokale Growstar-Repository entpacken; die Ordnerstruktur beibehalten.
@@ -15,12 +16,17 @@ Installation:
 cd ~/growstar &&
 git pull --ff-only origin main &&
 python3 tests/regression/check_release_loader.py &&
-sudo systemctl restart growstar &&
-sudo systemctl status growstar --no-pager -l
+sudo systemctl restart growstar.service growstar-spiderfarmer.service &&
+sudo systemctl status growstar.service growstar-spiderfarmer.service --no-pager -l
 
 Dann die App neu laden. Keine neuen Pakete oder Datenbankänderungen nötig.
 
-Lokal geprüft: Chromium bei 320/360 px mit Temperatur- und Feuchtedialog, Tasten,
-Liveberechnung, Eingabeprüfung und Speichern; Flask/SQLite mit Stations- und Rechteprüfung,
-Toleranzgrenzen und Erkennung inzwischen geänderter Sollwerte; Release-Loader.
-Keine Live-Installation.
+Test in Zelt 1: Im Modus Umgebung und bei gültigen Werten ohne Regelbedarf die
+Grundlüftung deaktivieren und speichern. Der Lüftermotor soll stehen bleiben, das
+Relais eingeschaltet und der GGS samt Primärsensor online bleiben. Bei neuem
+Regelbedarf soll der Lüfter auf seine gespeicherte Regelleistung wechseln.
+
+Lokal geprüft: echter Regel- und Befehlsweg mit simuliertem GGS/Shelly, Wechsel
+Standby → Stopp → Regelung → Stopp ohne Relaiswechsel, Wiederholung nach einem
+Transportfehler, Sensorverlust, OFF, Safety und Shadow. Bestehende Standby-,
+Hysterese-, VPD-, Bridge- und Release-Tests erfolgreich. Kein Test an Live-Hardware.

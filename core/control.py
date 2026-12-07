@@ -19,6 +19,7 @@ from core.actuators import (
 from core.controller_states import (
     apply_device_state,
     resolve_control_state,
+    resolve_fan_zero_idle,
 )
 from core.devices import (
     get_device_env_config,
@@ -500,21 +501,9 @@ def _finite_env_values(values):
 
 
 def control_fan_env(runtime=None):
-    """ENV-Lüfterregelung mit optionaler Standby-Grundlüftung.
-
-    Regelbedarf:
-        normale ENV-Leistung.
-
-    Alle ausgewählten Werte innerhalb der Grenzen:
-        optionaler env_standby-Zustand.
-
-    Standby deaktiviert, nicht vollständig konfiguriert oder Sensorstatus
-    unvollständig:
-        historisches/sicheres AUS-Verhalten.
-    """
+    """Choose regulation, standby airflow, or a powered GGS motor stop."""
 
     rt = resolve_runtime(runtime)
-    cfg = rt.config
     st = rt.state
 
     params = get_device_params("fan", runtime=rt)
@@ -525,6 +514,7 @@ def control_fan_env(runtime=None):
     inputs_ready = _env_inputs_ready("fan", runtime=rt)
     should_run = inputs_ready and evaluate_env_conditions("fan", runtime=rt)
 
+    zero_idle = None
     if should_run:
         state_name = "env"
         phase = "regulation"
@@ -553,8 +543,9 @@ def control_fan_env(runtime=None):
             phase = "standby_unavailable"
 
     else:
+        zero_idle = resolve_fan_zero_idle(rt, params)
         state_name = "off"
-        phase = "off"
+        phase = "controller_idle" if zero_idle else "off"
 
     with rt.state_lock:
         st.live_state["fan_env_phase"] = phase
@@ -562,6 +553,7 @@ def control_fan_env(runtime=None):
     phase_label = {
         "regulation": "Regelzyklus aktiv bis Sollwert",
         "standby": "Kein Regelbedarf, Grundlüftung",
+        "controller_idle": "Kein Regelbedarf, 0 % angefordert, Controller bleibt versorgt",
         "off": "Kein Regelbedarf",
         "sensor_unavailable": "Ausgewählter Sensorwert ungültig oder veraltet",
         "standby_unavailable": "Grundlüftung nicht vollständig konfiguriert",
@@ -579,7 +571,7 @@ def control_fan_env(runtime=None):
 
     apply_device_state(
         "fan",
-        resolve_control_state(params, state_name),
+        zero_idle or resolve_control_state(params, state_name),
         runtime=rt,
         reason=(
             f"ENV Abluft: {phase_label}; "

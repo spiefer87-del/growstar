@@ -46,7 +46,7 @@ from statistics import median
 import time
 
 from core.capability_routing import controller_assignment_for_config
-from core.controller_states import apply_device_state, resolve_control_state
+from core.controller_states import apply_device_state, resolve_control_state, resolve_fan_zero_idle
 from core.controller_setpoints import controller_schema_for_family
 from core.devices import get_device_env_config, get_device_mode, get_device_params
 from core.helpers import calculate_vpd
@@ -193,6 +193,10 @@ def _fan_idle_action(runtime):
         and bool(standby.get("controller"))
     ):
         return {**standby, "reason": "(VPD Grundlüftung)"}
+    if not env.get("standby_enabled"):
+        zero_idle = resolve_fan_zero_idle(runtime, params)
+        if zero_idle:
+            return {**zero_idle, "reason": "(VPD kein Abluftbedarf, 0 % angefordert, Controller versorgt)"}
     return {**resolve_control_state(params, "off"), "reason": "(VPD kein Abluftbedarf)"}
 
 

@@ -258,6 +258,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
                     normale ENV-Regelleistung.
                 </div>
                 <div id="fan-standby-controller" class="mode-controller"></div>
+                <p id="fan-zero-idle-note" class="fan-standby-note" hidden>
+                    Grundlüftung aus: Ohne Regelbedarf hält Growstar den GGS-Controller unter Strom und stoppt nur den Lüftermotor (0 %).
+                </p>
                 <div id="fan-standby-unavailable" class="controller-note" style="display:none">
                     Standby benötigt einen zugewiesenen Controller mit
                     regelbarer Leistung. Ohne passenden Controller bleibt
@@ -541,6 +544,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
         fanStandbyUnavailable.style.display =
             available ? "none" : "block";
+        document.getElementById("fan-zero-idle-note").hidden = !available;
 
         if(!available){
             fanStandbyEnabled.checked = false;

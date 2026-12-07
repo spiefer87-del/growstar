@@ -51,6 +51,8 @@ from core.capability_routing import (
 )
 from core.controller_setpoints import (
     controller_schema,
+    controller_schema_for_family,
+    is_blower_motor_stop,
     normalize_controller_setpoints,
 )
 from core.hardware.actuator_health import get_endpoint_health
@@ -152,6 +154,34 @@ def resolve_control_state(params, name):
     raise ValueError(f"Unbekannter Regelzustand: {name}")
 
 
+def resolve_fan_zero_idle(runtime, params):
+    """Stop a configured GGS blower motor while powering its controller."""
+    try:
+        assignment = controller_assignment_for_config(runtime.config, "fan") or {}
+    except (TypeError, ValueError):
+        return None
+    target = str(assignment.get("target_id") or "").split(":", 2)
+    if (
+        assignment.get("provider") != "spiderfarmer"
+        or len(target) != 3
+        or target[0] != "spiderfarmer"
+        or not target[1].strip()
+        or target[2] != "blower"
+    ):
+        return None
+
+    # The next active ENV cycle must be able to start the stopped motor again.
+    env = resolve_control_state(params, "env")
+    if not env["power"] or "level" not in env["controller"]:
+        return None
+    try:
+        normalize_controller_setpoints(env["controller"], controller_schema_for_family("blower"))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return {"power": True, "controller": {"level": 0}}
+
+
+
 def _controller_cache(runtime):
     state = runtime.state
     with runtime.state_lock:
@@ -214,10 +244,16 @@ def _apply_controller(runtime, device, setpoints):
 
     schema = controller_schema(target)
     try:
-        normalized = normalize_controller_setpoints(
-            requested,
-            schema,
-        )
+        if (
+            device == "fan"
+            and target.get("device_id") == "blower"
+            and target.get("family") == "blower"
+            and "level" in schema
+            and is_blower_motor_stop(requested)
+        ):
+            normalized = requested
+        else:
+            normalized = normalize_controller_setpoints(requested, schema)
     except (TypeError, ValueError) as exc:
         return {
             "success": False,
@@ -335,6 +371,11 @@ def apply_device_state(
             },
         }
 
+    motor_stop = device == "fan" and is_blower_motor_stop(controller_values)
+    if motor_stop and not getattr(rt.state, "fan_on", False):
+        # A repowered motor must receive the stop even if it was cached before.
+        _clear_controller_cache(rt, device)
+
     set_device(
         device,
         True,
@@ -347,7 +388,14 @@ def apply_device_state(
     # the physical relay can already be ON while the in-memory bit still says
     # False. In that case only a fresh, verified read-only Shelly-health entry
     # may release the controller write.
-    if not _shelly_power_confirmed(rt, device):
+    override = (getattr(rt, "safety_overrides", {}) or {}).get(device) or {}
+    stop_blocked = motor_stop and (
+        not rt.control_enabled or getattr(rt, "disarming", False)
+        or override.get("force_off") or override.get("block_on")
+    )
+    if stop_blocked or not _shelly_power_confirmed(rt, device):
+        if motor_stop:
+            _clear_controller_cache(rt, device)
         return {
             "power": False,
             "controller": {
