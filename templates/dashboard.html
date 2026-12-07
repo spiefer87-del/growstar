@@ -316,20 +316,6 @@
     </a>
     {% endif %}
 
-    {% if has_any_permission('hardware.view', 'settings.view') %}
-    <a class="module-link" href="{{ url_for('hardware_management_dashboard') }}">
-        <section class="module-card hardware">
-            <div class="module-icon">🛠️</div>
-            <h2>Hardware &amp; Setup</h2>
-            <p>
-                Geräte, Sensoren, Kamera-Netzwerk, Verbindungen und technische
-                Raspberry-Einstellungen zentral verwalten.
-            </p>
-            <div class="module-action">Öffnen →</div>
-        </section>
-    </a>
-    {% endif %}
-
     {% if has_permission('plants.view') %}
     <a class="module-link" href="{{ url_for('plant_management_dashboard') }}">
         <section class="module-card plants">
@@ -352,6 +338,19 @@
             <p>
                 GrowCam-Livestream und Einstellungen, Zeitraffer-Videos sowie
                 Pflanzen- und Durchgangsfotos zentral verwalten.
+            </p>
+            <div class="module-action">Öffnen →</div>
+        </section>
+    </a>
+    {% endif %}
+
+    {% if has_any_permission('hardware.view', 'settings.view') %}
+    <a class="module-link" href="{{ url_for('hardware_management_dashboard') }}">
+        <section class="module-card hardware">
+            <div class="module-icon">⚙️</div>
+            <h2>Einstellungen</h2>
+            <p>
+                Dashboard, Netzwerk, Stationen, Geräte und Alarme verwalten.
             </p>
             <div class="module-action">Öffnen →</div>
         </section>

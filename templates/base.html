@@ -22,14 +22,15 @@
     or growstar_endpoint in growstar_media_endpoints
     or growstar_endpoint.startswith('growcam_')
 %}
-{% set growstar_hardware_endpoints = [
+{% set growstar_settings_endpoints = [
     'hardware_management_dashboard', 'devices', 'gateway_page', 'bluetooth_device_page',
     'grow_control_connections', 'spiderfarmer_system_page', 'grow_control_watchdog',
     'watchdog_system_data', 'grow_control_setup', 'grow_control_restart_policy',
     'system_network_page', 'growstar_notifications_page',
-    'grow_control_sensors_dashboard', 'grow_control_tent_sensors'
+    'grow_control_sensors_dashboard', 'grow_control_tent_sensors',
+    'grow_control_design', 'grow_control_tent_design', 'design_page'
 ] %}
-{% set growstar_hardware_active = growstar_endpoint in growstar_hardware_endpoints %}
+{% set growstar_settings_active = growstar_endpoint in growstar_settings_endpoints %}
 {% set growstar_plants_active = not growstar_media_active and (
     growstar_endpoint.startswith('plant_')
     or growstar_endpoint.startswith('cultivar_')
@@ -40,7 +41,7 @@
     or growstar_endpoint == 'cultivation_guide'
     or growstar_endpoint in ['genetics_dashboard', 'propagation_dashboard_page']
 ) %}
-{% set growstar_grow_active = not growstar_hardware_active and (
+{% set growstar_grow_active = not growstar_settings_active and (
     growstar_endpoint.startswith('grow_control')
     or growstar_endpoint in [
         'diagrams_page'
@@ -60,7 +61,7 @@
     </a>
     <div class="growstar-appbar-context" aria-hidden="true">
         {% if growstar_grow_active %}Grow Control
-        {% elif growstar_hardware_active %}Hardware &amp; Setup
+        {% elif growstar_settings_active %}Einstellungen
         {% elif growstar_media_active %}Medien
         {% elif growstar_plants_active %}Pflanzenmanagement
         {% elif growstar_energy_active %}Energie
@@ -98,9 +99,8 @@
                     <a class="{% if growstar_endpoint in ['grow_control_live', 'grow_control_tent', 'grow_control_tent_device'] %}active{% endif %}" href="{{ url_for('grow_control_live') }}"><span>Live-Steuerung</span><small>Hauptstation</small></a>
                     <a class="{% if growstar_endpoint == 'grow_control_events' %}active{% endif %}" href="{{ url_for('grow_control_events') }}"><span>Grow Intelligence</span><small>Ereignis-Timeline</small></a>
                     {% if has_permission('settings.view') %}
-                    <div class="growstar-nav-submenu-label">Profile &amp; Darstellung</div>
+                    <div class="growstar-nav-submenu-label">Regelung</div>
                     <a class="{% if growstar_endpoint in ['grow_control_profiles', 'grow_control_tent_profiles'] %}active{% endif %}" href="{{ url_for('grow_control_profiles') }}"><span>Profile</span><small>Sollwerte bearbeiten</small></a>
-                    <a class="{% if growstar_endpoint in ['grow_control_design', 'grow_control_tent_design', 'design_page'] %}active{% endif %}" href="{{ url_for('grow_control_design') }}"><span>Dashboard-Design</span><small>Kacheln &amp; Reihenfolge</small></a>
                     {% endif %}
                     <div class="growstar-nav-submenu-label">Diagramme</div>
                     <a class="{% if growstar_endpoint == 'grow_control_diagrams_dashboard' %}active{% endif %}" href="{{ url_for('grow_control_diagrams_dashboard') }}"><span>Diagrammübersicht</span><small>Alle Stationen</small></a>
@@ -160,36 +160,6 @@
         </section>
         {% endif %}
 
-        {% if has_any_permission('hardware.view', 'settings.view') %}
-        <section class="growstar-nav-section growstar-nav-module growstar-nav-section-hardware">
-            <div class="growstar-nav-section-title">Hardware &amp; Setup</div>
-            <div class="growstar-nav-group {% if growstar_hardware_active %}is-expanded{% endif %}" data-growstar-nav-group>
-                <div class="growstar-nav-group-row {% if growstar_hardware_active %}active{% endif %}">
-                    <button class="growstar-nav-group-toggle" type="button" data-growstar-nav-group-toggle aria-expanded="{{ 'true' if growstar_hardware_active else 'false' }}" aria-controls="growstar-hardware-submenu" aria-label="Hardwaremenü ein- oder ausklappen"><span aria-hidden="true">⌄</span></button>
-                    <a class="growstar-nav-group-main" href="{{ url_for('hardware_management_dashboard') }}">
-                        <span class="growstar-nav-icon">🛠️</span>
-                        <span class="growstar-nav-copy"><strong>Hardware &amp; Setup</strong><small>Geräte, Sensoren &amp; System</small></span>
-                    </a>
-                </div>
-                <div id="growstar-hardware-submenu" class="growstar-nav-submenu" data-growstar-nav-submenu {% if not growstar_hardware_active %}hidden{% endif %}>
-                    <a class="{% if growstar_endpoint == 'hardware_management_dashboard' %}active{% endif %}" href="{{ url_for('hardware_management_dashboard') }}"><span>Übersicht</span><small>Hardware-Manager</small></a>
-                    {% if has_permission('hardware.view') %}
-                    <a class="{% if growstar_endpoint in ['devices', 'gateway_page', 'bluetooth_device_page'] %}active{% endif %}" href="{{ url_for('devices') }}"><span>Geräte</span><small>Gateways, BLE &amp; Kamera</small></a>
-                    <a class="{% if growstar_endpoint in ['grow_control_sensors_dashboard', 'grow_control_tent_sensors'] %}active{% endif %}" href="{{ url_for('grow_control_sensors_dashboard') }}"><span>Sensoren</span><small>Quellen &amp; Zuordnung</small></a>
-                    <a class="{% if growstar_endpoint == 'grow_control_connections' %}active{% endif %}" href="{{ url_for('grow_control_connections') }}"><span>Verbindungen</span><small>Aktoren &amp; Controller</small></a>
-                    <a class="{% if growstar_endpoint == 'spiderfarmer_system_page' %}active{% endif %}" href="{{ url_for('spiderfarmer_system_page') }}"><span>Spider Farmer</span><small>GGS-Controller</small></a>
-                    <a class="{% if growstar_endpoint in ['grow_control_watchdog', 'watchdog_system_data'] %}active{% endif %}" href="{{ url_for('grow_control_watchdog') }}"><span>Watchdog</span><small>Überwachung</small></a>
-                    {% endif %}
-                    {% if has_permission('settings.view') %}
-                    <a class="{% if growstar_endpoint == 'grow_control_setup' %}active{% endif %}" href="{{ url_for('grow_control_setup') }}"><span>Grow Station Setup</span><small>Stationen &amp; Neustart</small></a>
-                    <a class="{% if growstar_endpoint == 'system_network_page' %}active{% endif %}" href="{{ url_for('system_network_page') }}"><span>Netzwerk</span><small>Raspberry-Verbindung</small></a>
-                    <a class="{% if growstar_endpoint == 'growstar_notifications_page' %}active{% endif %}" href="{{ url_for('growstar_notifications_page') }}"><span>Alarme</span><small>Telegram &amp; Meldungen</small></a>
-                    {% endif %}
-                </div>
-            </div>
-        </section>
-        {% endif %}
-
         {% if has_permission('grow.view') %}
         <section class="growstar-nav-section growstar-nav-module growstar-nav-section-energy">
             <div class="growstar-nav-section-title">Energie</div>
@@ -205,6 +175,47 @@
                     <a class="{% if growstar_endpoint == 'energie_page' %}active{% endif %}" href="{{ url_for('energie_page') }}"><span>Übersicht</span><small>Verbrauch</small></a>
                     <a class="{% if growstar_endpoint == 'energie_diagramme_page' %}active{% endif %}" href="{{ url_for('energie_diagramme_page') }}"><span>Diagramme</span><small>Verläufe</small></a>
                     <a class="{% if growstar_endpoint == 'energie_settings_page' %}active{% endif %}" href="{{ url_for('energie_settings_page') }}"><span>Einstellungen</span><small>Preise & Zähler</small></a>
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+        {% if has_any_permission('hardware.view', 'settings.view') %}
+        <section class="growstar-nav-section growstar-nav-module growstar-nav-section-settings">
+            <div class="growstar-nav-section-title">Einstellungen</div>
+            <div class="growstar-nav-group {% if growstar_settings_active %}is-expanded{% endif %}" data-growstar-nav-group>
+                <div class="growstar-nav-group-row {% if growstar_settings_active %}active{% endif %}">
+                    <button class="growstar-nav-group-toggle" type="button" data-growstar-nav-group-toggle aria-expanded="{{ 'true' if growstar_settings_active else 'false' }}" aria-controls="growstar-settings-submenu" aria-label="Einstellungen ein- oder ausklappen"><span aria-hidden="true">⌄</span></button>
+                    <a class="growstar-nav-group-main" href="{{ url_for('hardware_management_dashboard') }}">
+                        <span class="growstar-nav-icon">⚙️</span>
+                        <span class="growstar-nav-copy"><strong>Einstellungen</strong><small>App, Netzwerk &amp; Hardware</small></span>
+                    </a>
+                </div>
+                <div id="growstar-settings-submenu" class="growstar-nav-submenu" data-growstar-nav-submenu {% if not growstar_settings_active %}hidden{% endif %}>
+                    <a class="{% if growstar_endpoint == 'hardware_management_dashboard' %}active{% endif %}" href="{{ url_for('hardware_management_dashboard') }}"><span>Übersicht</span><small>Alle Einstellungen</small></a>
+                    {% if has_permission('settings.view') %}
+                    <div class="growstar-nav-submenu-label">App &amp; Dashboard</div>
+                    <a class="{% if growstar_endpoint in ['grow_control_design', 'grow_control_tent_design', 'design_page'] %}active{% endif %}" href="{{ url_for('grow_control_design') }}"><span>Dashboard-Design</span><small>Kacheln &amp; Reihenfolge</small></a>
+                    <div class="growstar-nav-submenu-label">Netzwerk</div>
+                    <a class="{% if growstar_endpoint == 'system_network_page' %}active{% endif %}" href="{{ url_for('system_network_page') }}"><span>Netzwerk</span><small>LAN, WLAN &amp; IP</small></a>
+                    {% endif %}
+                    <div class="growstar-nav-submenu-label">Stationen &amp; Hardware</div>
+                    {% if has_permission('settings.view') %}
+                    <a class="{% if growstar_endpoint in ['grow_control_setup', 'grow_control_restart_policy'] %}active{% endif %}" href="{{ url_for('grow_control_setup') }}"><span>Grow Station Setup</span><small>Stationen &amp; Neustart</small></a>
+                    {% endif %}
+                    {% if has_permission('hardware.view') %}
+                    <a class="{% if growstar_endpoint in ['devices', 'gateway_page', 'bluetooth_device_page'] %}active{% endif %}" href="{{ url_for('devices') }}"><span>Geräte</span><small>Gateways &amp; Bluetooth</small></a>
+                    <a class="{% if growstar_endpoint in ['grow_control_sensors_dashboard', 'grow_control_tent_sensors'] %}active{% endif %}" href="{{ url_for('grow_control_sensors_dashboard') }}"><span>Sensoren</span><small>Messquellen</small></a>
+                    <a class="{% if growstar_endpoint == 'grow_control_connections' %}active{% endif %}" href="{{ url_for('grow_control_connections') }}"><span>Verbindungen</span><small>Aktoren &amp; Controller</small></a>
+                    <a class="{% if growstar_endpoint == 'spiderfarmer_system_page' %}active{% endif %}" href="{{ url_for('spiderfarmer_system_page') }}"><span>Spider Farmer</span><small>GGS-Controller</small></a>
+                    {% endif %}
+                    <div class="growstar-nav-submenu-label">Überwachung &amp; Alarme</div>
+                    {% if has_permission('hardware.view') %}
+                    <a class="{% if growstar_endpoint in ['grow_control_watchdog', 'watchdog_system_data'] %}active{% endif %}" href="{{ url_for('grow_control_watchdog') }}"><span>Watchdog</span><small>Überwachung</small></a>
+                    {% endif %}
+                    {% if has_permission('settings.view') %}
+                    <a class="{% if growstar_endpoint == 'growstar_notifications_page' %}active{% endif %}" href="{{ url_for('growstar_notifications_page') }}"><span>Alarme</span><small>Telegram &amp; Meldungen</small></a>
+                    {% endif %}
                 </div>
             </div>
         </section>

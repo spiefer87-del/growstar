@@ -26,12 +26,12 @@ def main():
     history = (ROOT / "templates/environment_history.html").read_text(encoding="utf-8")
     dashboard = (ROOT / "templates/grow_control_dashboard.html").read_text(encoding="utf-8")
 
-    grow_menu = base[base.index('id="growstar-grow-submenu"'):base.index('id="growstar-hardware-submenu"')]
+    grow_menu = base[base.index('id="growstar-grow-submenu"'):base.index('growstar-nav-section-plants')]
     require(
-        "Profile &amp; Darstellung" in grow_menu
+        "Regelung" in grow_menu
         and "url_for('grow_control_profiles')" in grow_menu
-        and "url_for('grow_control_design')" in grow_menu,
-        "Profile und Dashboard-Design sind direkt im Grow-Control-Schnellmenü erreichbar",
+        and "url_for('grow_control_design')" not in grow_menu,
+        "Profile bleiben im Grow-Control-Menü, Dashboard-Design liegt in den Einstellungen",
     )
     require(
         "Grow Intelligence" in grow_menu

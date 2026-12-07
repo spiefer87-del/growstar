@@ -29,10 +29,12 @@ def main():
         '<div class="growstar-nav-section-title">Pflanzenmanagement</div>'
     )
     energy_index = base.index('<div class="growstar-nav-section-title">Energie</div>')
+    media_index = base.index('<div class="growstar-nav-section-title">Medien</div>')
+    settings_index = base.index('<div class="growstar-nav-section-title">Einstellungen</div>')
     admin_index = base.index('<div class="growstar-nav-section-title">Administrator</div>')
     require(
-        grow_index < plants_index < energy_index < admin_index,
-        "Energie steht als dritte Hauptkategorie unter Pflanzenmanagement",
+        grow_index < plants_index < media_index < energy_index < settings_index < admin_index,
+        "Menüfolge: Medien, Energie, Einstellungen, Administrator",
     )
 
     grow_section = base[grow_index:plants_index]

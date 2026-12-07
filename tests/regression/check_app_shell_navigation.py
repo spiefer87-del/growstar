@@ -17,35 +17,35 @@ def main():
     require("?v=3.13.2-shell3" in base, "Shell.3 Cache-Buster aktiv")
     require(base.count("data-growstar-nav-group") >= 6, "Hauptmodule einschließlich Administrator sind klappbar")
     require('id="growstar-grow-submenu"' in base, "Grow-Control-Untermenü vorhanden")
-    require('id="growstar-hardware-submenu"' in base, "Hardware-Untermenü vorhanden")
+    require('id="growstar-settings-submenu"' in base, "Einstellungs-Untermenü vorhanden")
     require('id="growstar-plants-submenu"' in base, "Pflanzen-Untermenü vorhanden")
     require('id="growstar-media-submenu"' in base, "Medien-Untermenü vorhanden")
     require('id="growstar-admin-submenu"' in base, "Administrator-Untermenü vorhanden")
     require(
         base.index('growstar-nav-section-plants')
         < base.index('growstar-nav-section-media')
-        < base.index('growstar-nav-section-hardware'),
-        "Menüreihenfolge ist Grow Control, Pflanzenmanagement, Medien und Hardware",
+        < base.index('growstar-nav-section-settings'),
+        "Pflanzenmanagement und Medien stehen vor Einstellungen",
     )
 
     grow_targets = (
         "grow_control_dashboard", "grow_control_live", "grow_control_profiles",
-        "grow_control_design", "grow_control_events", "grow_control_diagrams_dashboard",
+        "grow_control_events", "grow_control_diagrams_dashboard",
         "grow_control_diagram_temperature", "grow_control_diagram_humidity",
         "grow_control_diagram_vpd", "diagrams_page",
     )
-    grow_menu = base[base.index('id="growstar-grow-submenu"'):base.index('id="growstar-hardware-submenu"')]
+    grow_menu = base[base.index('id="growstar-grow-submenu"'):base.index('growstar-nav-section-plants')]
     for endpoint in grow_targets:
         require(f"url_for('{endpoint}')" in grow_menu, f"Grow-Control-Ziel {endpoint} vorhanden")
 
-    hardware_targets = (
+    settings_targets = (
         "hardware_management_dashboard", "devices", "grow_control_sensors_dashboard",
         "grow_control_connections", "spiderfarmer_system_page", "grow_control_watchdog",
-        "grow_control_setup", "system_network_page",
+        "grow_control_setup", "system_network_page", "grow_control_design", "growstar_notifications_page",
     )
-    hardware_menu = base[base.index('id="growstar-hardware-submenu"'):base.index('growstar-nav-section-energy')]
-    for endpoint in hardware_targets:
-        require(f"url_for('{endpoint}')" in hardware_menu, f"Hardware-Ziel {endpoint} vorhanden")
+    settings_menu = base[base.index('id="growstar-settings-submenu"'):base.index('growstar-nav-admin')]
+    for endpoint in settings_targets:
+        require(f"url_for('{endpoint}')" in settings_menu, f"Einstellungsziel {endpoint} vorhanden")
     require("devices" not in grow_menu and "grow_control_setup" not in grow_menu, "Hardware und Setup sind aus Grow Control entfernt")
 
     admin_targets = ("admin_index", "admin_users", "admin_roles", "admin_audit")
@@ -59,7 +59,7 @@ def main():
     require("fetch(" not in js, "Shell führt keine API-/Regelungszugriffe aus")
     require("growstar-nav-submenu" in css, "Klappbare Untermenüs sind gestaltet")
     require("device-setpoint-stepper.js" in base and "growstar-feedback.js" in base, "bestehende UI-Helfer bleiben erhalten")
-    print("✅ Growstar App-Shell mit eigenständigem Hardware-Modul vollständig geprüft")
+    print("✅ Growstar App-Shell mit Einstellungen vollständig geprüft")
 
 if __name__ == "__main__":
     main()

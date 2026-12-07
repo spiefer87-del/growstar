@@ -35,8 +35,8 @@ def main():
     require(
         base.index('growstar-nav-section-plants')
         < base.index('growstar-nav-section-media')
-        < base.index('growstar-nav-section-hardware'),
-        "Pflanzenmanagement und Medien stehen vor Hardware & Setup",
+        < base.index('growstar-nav-section-settings'),
+        "Pflanzenmanagement und Medien stehen vor Einstellungen",
     )
     require(
         'id="growstar-admin-submenu"' in base

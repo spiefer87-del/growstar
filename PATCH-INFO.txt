@@ -1,18 +1,14 @@
-Growstar 3.18.3 – Kompakte Außenkacheln und Sensorquellen im Diagramm
-Basis: GitHub main d31ccd7 (3.18.2), 07.12.2026
+Growstar 3.18.4 – Neue Menüführung für Einstellungen
+Basis: GitHub main 484e752 (3.18.3), 07.12.2026
 
-Änderungen:
-- Außenkacheln: Titel Temperatur / Feuchtigkeit; Unterzeile Außentemperatur / Außenfeuchtigkeit im normalen .sub-Format.
-- Keine Sensornamen in den Dashboard-Kacheln.
-- Dezente Quellenhinweise unter Zeitverläufen, Vergleich, Live und VPD-Chart.
-- Nur ausgewählte Messgrößen; VPD nennt Temperatur- und Feuchtequelle.
-- Aktive Fallback-Quelle mit Kennzeichnung, Messwertausfall und Quellenabruf-Fehler berücksichtigt.
-- Quellen zeigen aktuellen Abfragestand. Historische Sensorherkunft ist nicht gespeichert und wird nicht behauptet.
+Hauptmenü: Grow Control → Pflanzenmanagement → Medien → Energie → Einstellungen → Administrator.
+Einstellungsgruppen: App & Dashboard, Netzwerk, Stationen & Hardware, Überwachung & Alarme.
+Dashboard-Design steht unter App & Dashboard. Die direkten Design-Links an den Stationen und im Grow-Control-Dashboard bleiben bestehen.
 
 Installation:
-1. Dateien mit Verzeichnisstruktur in das lokale Growstar-Repository kopieren.
+1. Archiv ins lokale Growstar-Repository entpacken und die vorhandene Ordnerstruktur beibehalten.
 2. Änderungen wie gewohnt nach GitHub main übertragen.
-3. Auf dem Raspberry Pi im Terminal:
+3. Auf dem Raspberry Pi im Terminal ausführen:
 
 cd ~/growstar &&
 git pull --ff-only origin main &&
@@ -20,13 +16,8 @@ python3 tests/regression/check_release_loader.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
-Anschließend Dashboard und Diagramme neu laden.
-Keine neuen Python-Pakete und keine Datenbankmigration nötig.
+Dann die Seite neu laden. Keine neuen Pakete oder Datenbankmigration nötig.
 
-Lokal geprüft:
-- check_chart_sources.js mit Chromium: Innen, Außen, Wasser, Licht, VPD, Vergleich, Live, Fallback, Ausfall, sichere Textausgabe, 390/1024 px, separate VPD-Karte.
-- check_outside_dashboard_tiles.js mit Chromium: Design, Reihenfolge, Sichtbarkeit, Titel/Unterzeilen, keine Sensornamen, Null-/Leerwerte, Vergleichslink.
-- check_environment_single_chart_runtime.js: Vergleich, Live, Ladebalken, Kalender.
-- check_environment_single_chart.py, check_vpd_chart.py, check_release_loader.py (181 Release-Nodes).
-- git diff --check.
-Keine Prüfung an deiner laufenden Hardware durchgeführt.
+Lokal geprüft: Jinja-Vorlagen mit unterschiedlichen Rollen, Navigation bei 360 px in Chromium und bestehende Regressionschecks für Navigation, Energie, Grow Control, Medien, Hardware und Release-Loader.
+
+Vorschlag für eine Folgeversion: persönliche Farbauswahl und pro Temperatur-/Luftfeuchte-Kachel die Aktion Diagramm oder Schnellmenü. Das Schnellmenü sollte Station und Tag-/Nacht-Sollwert anzeigen, erst nach Speichern übernehmen und stets einen Diagramm-Link anbieten.

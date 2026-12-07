@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression für das eigenständige Hardware-&-Setup-Modul."""
+"""Regression für die Einstellungen."""
 
 from pathlib import Path
 import sys
@@ -28,25 +28,27 @@ def main():
     camera = (ROOT / "templates/plants/camera.html").read_text(encoding="utf-8")
 
     require(
-        'id="growstar-hardware-submenu"' in base
-        and "growstar_hardware_active" in base
-        and "<strong>Hardware &amp; Setup</strong>" in base
+        'id="growstar-settings-submenu"' in base
+        and "growstar_settings_active" in base
+        and "<strong>Einstellungen</strong>" in base
         and "hardware_management_dashboard" in dashboard,
-        "Hardware & Setup ist ein eigenständiges Haupt- und Dashboardmodul",
+        "Einstellungen ist ein eigenständiges Haupt- und Dashboardmodul",
     )
     require(
         '@app.route("/hardware")' in routes
         and "templates/hardware" not in routes
-        and "Geräte &amp; Datenquellen" in landing
-        and "Setup &amp; Raspberry" in landing,
-        "Die Hardware-Startseite trennt Geräteverwaltung und Raspberry-Setup",
+        and "App &amp; Dashboard" in landing
+        and "<h2>Netzwerk</h2>" in landing
+        and "Stationen &amp; Hardware" in landing
+        and "Überwachung &amp; Alarme" in landing,
+        "Die Einstellungsübersicht ist nach Aufgaben gruppiert",
     )
     for endpoint in (
         "devices", "grow_control_sensors_dashboard", "grow_control_connections",
         "spiderfarmer_system_page", "grow_control_watchdog", "grow_control_setup",
-        "system_network_page", "growstar_notifications_page",
+        "system_network_page", "growstar_notifications_page", "grow_control_design",
     ):
-        require(f"url_for('{endpoint}')" in landing, f"Hardware-Startseite verlinkt {endpoint}")
+        require(f"url_for('{endpoint}')" in landing, f"Einstellungsübersicht verlinkt {endpoint}")
 
     require(
         '@app.route("/system")' in routes
@@ -82,7 +84,7 @@ def main():
         "Hardwareseiten und Kamera-Verbindung verwenden passende Rollenrechte",
     )
 
-    print("✅ Eigenständiges Hardware-&-Setup-Modul vollständig geprüft")
+    print("✅ Einstellungen vollständig geprüft")
 
 
 if __name__ == "__main__":
