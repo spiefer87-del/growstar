@@ -135,6 +135,23 @@ def main():
             assert editor.post(api_url, json=body, headers=hdr).status_code == 409
             assert len(writes_two) == 1
 
+            assert snapshot['values']['NIGHT_TEMP_TOL'] == two.config['NIGHT_TEMP_TOL']
+            assert snapshot['tolerance_limits'] == {'temp': [0, 10], 'hum': [0, 30]}
+            changes = {'DAY_TEMP_TOL': 1.3, 'NIGHT_HUM_TOL': 4.5}
+            expected = {key: two.config[key] for key in (*changes, 'DAY_TEMP', 'NIGHT_HUM')}
+            tolerances = {'values': changes, 'before': expected, 'profile': snapshot['profile']}
+            assert reader.post(api_url, json=tolerances, headers=hdr).status_code == 403
+            for key, invalid in [('DAY_TEMP_TOL', -0.1), ('DAY_TEMP_TOL', 10.1), ('NIGHT_HUM_TOL', 30.1)]:
+                bad = dict(tolerances, values=dict(changes, **{key: invalid}))
+                assert editor.post(api_url, json=bad, headers=hdr).status_code == 400
+            stale_target = dict(tolerances, before=dict(expected, DAY_TEMP=expected['DAY_TEMP'] - 0.1))
+            assert editor.post(api_url, json=stale_target, headers=hdr).status_code == 409
+            assert len(writes_two) == 1
+            assert editor.post(api_url, json=tolerances, headers=hdr).get_json()['changed_keys'] == sorted(changes)
+            assert len(writes_two) == 2 and not writes_one
+            assert writes_two[-1] == dict(writes_two[0], **changes)
+            assert editor.get(api_url).get_json()['values']['NIGHT_HUM_TOL'] == 4.5
+
             fixture_dir = os.environ.get("GROWSTAR_QUICK_FIXTURES")
             if fixture_dir:
                 Path(fixture_dir, 'station.html').write_text(dash.text, encoding='utf-8')

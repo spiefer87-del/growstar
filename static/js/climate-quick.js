@@ -3,12 +3,14 @@
     if (!dialog?.showModal) return;
     const $ = suffix => document.getElementById(`climate-quick-${suffix}`);
     const fields = $('fields'), status = $('status'), save = $('save'), close = $('close');
-    const inputs = [$('day'), $('night')];
+    const inputs = [$('day'), $('night'), $('day-tol'), $('night-tol')];
+    const buttons = [...fields.querySelectorAll('button[data-step-target]')];
+    const format = new Intl.NumberFormat('de-DE', {maximumFractionDigits: 2});
     const modes = {
-        temp: {label: 'Temperatur', unit: '°C', keys: ['DAY_TEMP', 'NIGHT_TEMP'], bounds: ['MIN_TEMP', 'MAX_TEMP']},
-        hum: {label: 'Luftfeuchtigkeit', unit: '%', keys: ['DAY_HUM', 'NIGHT_HUM'], bounds: ['MIN_HUM', 'MAX_HUM']},
+        temp: {label: 'Temperatur', unit: '°C', toleranceUnit: '°C', step: 0.1, keys: ['DAY_TEMP', 'NIGHT_TEMP'], bounds: ['MIN_TEMP', 'MAX_TEMP']},
+        hum: {label: 'Luftfeuchtigkeit', unit: '%', toleranceUnit: 'Prozentpunkte', step: 1, keys: ['DAY_HUM', 'NIGHT_HUM'], bounds: ['MIN_HUM', 'MAX_HUM']},
     };
-    let mode, original, returnFocus, generation = 0, saving = false;
+    let mode, keys, original, returnFocus, generation = 0, saving = false;
 
     function message(text, error = false) {
         status.textContent = text;
@@ -26,6 +28,32 @@
         return data;
     }
 
+    function renderThresholds() {
+        for (const [i, phase] of ['day', 'night'].entries()) {
+            const target = inputs[i].valueAsNumber, tolerance = inputs[i + 2].valueAsNumber;
+            const valid = Number.isFinite(target) && Number.isFinite(tolerance) && tolerance >= 0;
+            const band = valid ? `${format.format(target - tolerance)} bis ${format.format(target + tolerance)} ${mode.unit}` : '–';
+            $(`${phase}-band`).textContent = `${i === 0 ? 'Tag' : 'Nacht'}: ${band}`;
+        }
+        buttons.forEach(button => {
+            const input = document.getElementById(button.dataset.stepTarget);
+            const direction = Number(button.dataset.stepDirection);
+            const value = input.valueAsNumber;
+            button.disabled = saving || !original || (Number.isFinite(value) &&
+                (direction < 0 ? value <= Number(input.min) : value >= Number(input.max)));
+        });
+    }
+
+    fields.addEventListener('input', renderThresholds);
+    buttons.forEach(button => button.addEventListener('click', () => {
+        if (saving || !original) return;
+        const input = document.getElementById(button.dataset.stepTarget);
+        const current = Number.isFinite(input.valueAsNumber) ? input.valueAsNumber : Number(original.values[keys[inputs.indexOf(input)]]);
+        const next = Number((current + Number(button.dataset.stepDirection) * mode.step).toFixed(10));
+        input.value = Math.max(Number(input.min), Math.min(Number(input.max), next));
+        renderThresholds();
+    }));
+
     document.addEventListener('click', async event => {
         const link = event.target.closest('a[data-quick-setpoint]');
         const selected = modes[link?.dataset.quickSetpoint];
@@ -34,6 +62,7 @@
         event.preventDefault();
         returnFocus = link;
         mode = selected;
+        keys = [...mode.keys, ...mode.keys.map(key => `${key}_TOL`)];
         original = null;
         const requestGeneration = ++generation;
         save.disabled = true;
@@ -49,17 +78,22 @@
             const data = await request();
             if (!dialog.open || requestGeneration !== generation) return;
             const [min, max] = mode.bounds.map(key => data.limits[key]);
-            if (![min, max, ...mode.keys.map(key => data.values[key])].every(value =>
-                value !== null && value !== '' && Number.isFinite(Number(value))) || Number(min) >= Number(max)) {
+            const [tolMin, tolMax] = data.tolerance_limits?.[link.dataset.quickSetpoint] || [];
+            if (![min, max, tolMin, tolMax, ...keys.map(key => data.values[key])].every(value =>
+                value !== null && value !== '' && Number.isFinite(Number(value))) || Number(min) >= Number(max) || Number(tolMin) >= Number(tolMax)) {
                 throw new Error('Die Sollwerte oder Grenzen dieser Station fehlen.');
             }
             inputs.forEach((input, i) => {
-                input.value = data.values[mode.keys[i]];
-                input.min = min;
-                input.max = max;
-                input.labels[0].textContent = `${i === 0 ? 'Tag' : 'Nacht'} · ${mode.unit}`;
+                const isTolerance = i >= 2;
+                const phase = i % 2 === 0 ? 'Tag' : 'Nacht';
+                input.value = data.values[keys[i]];
+                input.min = isTolerance ? tolMin : min;
+                input.max = isTolerance ? tolMax : max;
+                input.labels[0].textContent = isTolerance ? `${phase} · ± ${mode.unit}` : `${phase} · ${mode.unit}`;
+                if (isTolerance) input.setAttribute('aria-label', `Regel-Toleranz ${phase} in ${mode.toleranceUnit}`);
             });
             original = data;
+            renderThresholds();
             fields.hidden = false;
             $('vpd').hidden = !data.vpd_auto;
             message('');
@@ -82,12 +116,14 @@
         event.preventDefault();
         if (!original || saving) return;
         const values = {}, before = {};
-        for (const [i, key] of mode.keys.entries()) {
+        for (const [i, key] of keys.entries()) {
             const input = inputs[i], value = input.valueAsNumber;
             if (value === Number(original.values[key])) continue;
             if (!input.reportValidity() || !Number.isFinite(value)) return;
             values[key] = value;
             before[key] = original.values[key];
+            const pair = keys[(i + 2) % inputs.length];
+            before[pair] = original.values[pair];
         }
         if (!Object.keys(values).length) {
             message('Keine Änderungen vorhanden.');
@@ -97,13 +133,14 @@
         save.disabled = close.disabled = true;
         $('chart').hidden = true;
         inputs.forEach(input => { input.disabled = true; });
-        message('Sollwerte werden gespeichert …');
+        renderThresholds();
+        message('Einstellungen werden gespeichert …');
         try {
             await request({method: 'POST', headers: {
                 'Content-Type': 'application/json',
                 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]')?.content || '',
             }, body: JSON.stringify({values, before, profile: original.profile})});
-            $('confirmation').textContent = `${mode.label}: Sollwerte für diese Station gespeichert.`;
+            $('confirmation').textContent = `${mode.label}: Sollwerte und Toleranzen für diese Station gespeichert.`;
             dialog.close();
         } catch (error) {
             if (error.status === 409) original = null;
@@ -114,6 +151,7 @@
             save.disabled = !original;
             $('chart').hidden = false;
             inputs.forEach(input => { input.disabled = false; });
+            renderThresholds();
         }
     });
 })();

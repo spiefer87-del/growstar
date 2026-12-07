@@ -3,12 +3,38 @@
         data-url="{{ url_for('api_tent_quick_setpoints', tent_id=tent_id) }}">
     <h2 id="climate-quick-title">Sollwerte</h2>
     <p>{{ tent_name }} · Tag und Nacht</p>
-    <p>Ändert die laufenden Stationswerte. Deine Profilvorlage bleibt erhalten.</p>
+    <p>Gilt für diese Station. Deine Profilvorlage bleibt erhalten.</p>
     <p id="climate-quick-vpd" hidden>VPD-Automatik: Diese Basiswerte können von den aktuell berechneten Sollwerten abweichen.</p>
     <form id="climate-quick-form" novalidate>
-        <div class="climate-quick-fields" id="climate-quick-fields" hidden>
-            <div><label for="climate-quick-day">Tag</label><input id="climate-quick-day" type="number" inputmode="decimal" step="any" required></div>
-            <div><label for="climate-quick-night">Nacht</label><input id="climate-quick-night" type="number" inputmode="decimal" step="any" required></div>
+        <div id="climate-quick-fields" hidden>
+            {% for title, suffix, kind in [('Sollwerte', '', 'Sollwert'), ('Regel-Toleranzen', '-tol', 'Toleranz')] %}
+            <fieldset class="climate-quick-group">
+                <legend>{{ title }}</legend>
+                <div class="climate-quick-fields">
+                    {% for phase, label in [('day', 'Tag'), ('night', 'Nacht')] %}
+                    {% set field = 'climate-quick-' ~ phase ~ suffix %}
+                    <div>
+                        <label for="{{ field }}">{{ label }}</label>
+                        <div class="climate-quick-stepper">
+                            <button type="button" data-step-target="{{ field }}" data-step-direction="-1"
+                                    aria-label="{{ kind }} {{ label }} senken">−</button>
+                            <input id="{{ field }}" type="number" inputmode="decimal" step="any" required>
+                            <button type="button" data-step-target="{{ field }}" data-step-direction="1"
+                                    aria-label="{{ kind }} {{ label }} erhöhen">+</button>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </fieldset>
+            {% endfor %}
+            <div class="climate-quick-thresholds">
+                <strong>Klassische Regelschwellen</strong>
+                <div aria-live="polite">
+                    <div id="climate-quick-day-band"></div>
+                    <div id="climate-quick-night-band"></div>
+                </div>
+                <p>Sollwert ± Toleranz. Gerätemodus, Rampen und Schutzgrenzen können den tatsächlichen Start beeinflussen.</p>
+            </div>
         </div>
         <p id="climate-quick-status" role="status"></p>
         <div class="app-pref-actions">

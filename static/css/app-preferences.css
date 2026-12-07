@@ -79,5 +79,23 @@ body.app-preferences-page { margin: 0; min-height: 100vh; background: #0f172a; }
 .climate-quick::backdrop { background: rgba(2, 6, 23, .78); }
 .climate-quick h2 { margin: 0; }
 .climate-quick .app-pref-actions { margin-top: 12px; }
-.climate-quick-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.climate-quick-fields[hidden] { display: none; }
+.climate-quick-group { min-width: 0; margin: 0 0 12px; padding: 0; border: 0; }
+.climate-quick-group legend { padding: 0; font-weight: 750; }
+.climate-quick-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); gap: 10px; }
+.climate-quick-stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 4px; }
+.climate-quick-stepper button {
+    min-height: 44px;
+    border: 1px solid #4a5d77;
+    border-radius: 10px;
+    background: #243650;
+    color: #e5e7eb;
+    font: 700 1.25rem/1 system-ui, sans-serif;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.climate-quick-stepper button:disabled { opacity: .45; cursor: default; }
+.climate-quick-stepper input { min-width: 0; padding-inline: 2px; text-align: center; appearance: textfield; }
+.climate-quick-stepper input::-webkit-inner-spin-button,
+.climate-quick-stepper input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.climate-quick-thresholds { padding: 10px 12px; border-radius: 10px; background: #10192a; font-size: .88rem; line-height: 1.5; }
+.climate-quick-thresholds p { margin: 4px 0 0; font-size: .8rem; }

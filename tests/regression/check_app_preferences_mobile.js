@@ -27,7 +27,9 @@ const {chromium} = require('playwright');
                     writes.push({payload: request.postDataJSON(), pathname, headers: request.headers()});
                     await route.fulfill(conflict ? {status: 409, json: {success: false, message: 'Profil inzwischen geändert.'}} : {json: {success: true}});
                 } else await route.fulfill({json: {success: true, vpd_auto: true, profile: 'Vegetation',
-                    values: {DAY_TEMP: 24, NIGHT_TEMP: 20, DAY_HUM: 55, NIGHT_HUM: 60},
+                    values: {DAY_TEMP: 24, NIGHT_TEMP: 20, DAY_HUM: 55, NIGHT_HUM: 60,
+                        DAY_TEMP_TOL: 1, NIGHT_TEMP_TOL: 0, DAY_HUM_TOL: 5, NIGHT_HUM_TOL: 3},
+                    tolerance_limits: {temp: [0, 10], hum: [0, 30]},
                     limits: {MIN_TEMP: 17, MAX_TEMP: 30, MIN_HUM: 35, MAX_HUM: 80}}});
             } else if (pathname.endsWith('/config')) await route.fulfill({json: {config: {}}});
             else if (pathname === '/api/tents') await route.fulfill({json: {tents: [{id: 'tent_2', name: 'Zelt 2'}]}});
@@ -54,6 +56,13 @@ const {chromium} = require('playwright');
         await day.waitFor();
         assert.equal(await day.inputValue(), '24');
         assert.equal(await night.inputValue(), '20');
+        assert.equal(await page.locator('#climate-quick-day-band').textContent(), 'Tag: 23 bis 25 °C');
+        assert(await dialog.getByRole('button', {name: 'Toleranz Nacht senken'}).isDisabled());
+        await dialog.getByRole('button', {name: 'Sollwert Tag erhöhen'}).click();
+        await dialog.getByRole('button', {name: 'Toleranz Tag erhöhen'}).click();
+        assert.equal(await day.inputValue(), '24.1');
+        assert.equal(await page.locator('#climate-quick-day-tol').inputValue(), '1.1');
+        assert.equal(await page.locator('#climate-quick-day-band').textContent(), 'Tag: 23 bis 25,2 °C');
         assert(await dialog.getByText('Zelt 2 · Tag und Nacht', {exact: true}).isVisible());
         assert(await dialog.getByText(/VPD-Automatik:/).isVisible());
         assert.equal(await dialog.getByRole('link', {name: 'Diagramm öffnen'}).getAttribute('href'), `http://growstar.test${station}/temperature`);
@@ -69,12 +78,13 @@ const {chromium} = require('playwright');
         await dialog.getByRole('button', {name: 'Speichern'}).click();
         assert.equal(writes.length, 0);
         await day.fill('24.5');
+        await dialog.getByRole('button', {name: 'Toleranz Tag erhöhen'}).click();
         await dialog.getByRole('button', {name: 'Speichern'}).click();
         await dialog.waitFor({state: 'hidden'});
         assert.equal(writes[0].pathname, '/api/tents/tent_2/quick-setpoints');
         assert.equal(writes[0].headers['x-csrf-token'], 'test-csrf');
-        assert.deepEqual(writes[0].payload, {values: {DAY_TEMP: 24.5}, before: {DAY_TEMP: 24}, profile: 'Vegetation'});
-        assert(await page.getByText('Temperatur: Sollwerte für diese Station gespeichert.').isVisible());
+        assert.deepEqual(writes[0].payload, {values: {DAY_TEMP: 24.5, DAY_TEMP_TOL: 1.1}, before: {DAY_TEMP: 24, DAY_TEMP_TOL: 1}, profile: 'Vegetation'});
+        assert(await page.getByText('Temperatur: Sollwerte und Toleranzen für diese Station gespeichert.').isVisible());
 
         both = conflict = true;
         await page.reload();
@@ -83,10 +93,16 @@ const {chromium} = require('playwright');
         assert.equal(await dialog.getByRole('heading').textContent(), 'Luftfeuchtigkeit einstellen');
         assert.equal(await day.inputValue(), '55');
         assert.equal(await night.inputValue(), '60');
-        await night.fill('58');
+        assert.equal(await page.locator('#climate-quick-night-band').textContent(), 'Nacht: 57 bis 63 %');
+        await page.setViewportSize({width: 320, height: 640});
+        await dialog.getByRole('button', {name: 'Toleranz Nacht senken'}).click();
+        assert.equal(await page.locator('#climate-quick-night-tol').inputValue(), '2');
+        assert.equal(await page.locator('#climate-quick-night-band').textContent(), 'Nacht: 58 bis 62 %');
+        assert(await widthFits());
+        assert(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
         await dialog.getByRole('button', {name: 'Speichern'}).click();
         await dialog.getByText('Profil inzwischen geändert.', {exact: true}).waitFor();
-        assert.deepEqual(writes[1].payload.values, {NIGHT_HUM: 58});
+        assert.deepEqual(writes[1].payload, {values: {NIGHT_HUM_TOL: 2}, before: {NIGHT_HUM: 60, NIGHT_HUM_TOL: 3}, profile: 'Vegetation'});
         assert(await dialog.getByRole('button', {name: 'Speichern'}).isDisabled());
         assert.deepEqual(errors, []);
         console.log('✅ Mobil: Farbvorschau, Kachelaktionen, Dialog mit Diagrammlink, Abbrechen, Grenzen, Speichern und Konflikt geprüft');

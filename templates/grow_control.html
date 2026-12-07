@@ -5,7 +5,7 @@
 {% block head %}
 {% set quick = app_preferences|default({}) %}
 {% if has_all_permissions('grow.view', 'grow.configure') and 'quick' in [quick.temperature_action, quick.humidity_action] %}
-<script defer src="{{ url_for('static', filename='js/climate-quick.js') }}?v=3.18.5"></script>
+<script defer src="{{ url_for('static', filename='js/climate-quick.js') }}?v=3.18.6"></script>
 {% endif %}
 <style>
 *, *::before, *::after { box-sizing: border-box; }

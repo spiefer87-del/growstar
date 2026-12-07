@@ -1,21 +1,16 @@
-Growstar 3.18.5 – App-Einstellungen und Sollwerte im Schnellmenü
-Basis: GitHub main cf7d925 (3.18.4), 07.12.2026
+Growstar 3.18.6 – Plus/Minus und Regel-Toleranzen im Schnellmenü
+Basis: GitHub main b1e0e43 (3.18.5), 07.12.2026
 
-Unter Einstellungen → App & Dashboard → App-Einstellungen:
-- Hintergrundfarbe mit Vorschau: Standard, Graphit, Waldgrün, Mitternachtsblau, Aubergine.
-- Aktion getrennt für Temperatur und Luftfeuchtigkeit: Diagramm oder Schnellmenü.
-- Auswahl wird je Benutzerkonto gespeichert. Standard bleibt Diagramm.
-
-Das Schnellmenü zeigt Station, Tag-/Nacht-Sollwerte und den Diagrammlink. Nur Speichern
-ändert die ausgewählten Sollwerte der geöffneten Station. Eine Profilvorlage wird nicht
-bearbeitet; ein späterer Profilwechsel übernimmt wieder die Werte der gewählten Vorlage.
-Im VPD-Automatikmodus zeigt das Menü einen Hinweis zu den klassischen Basiswerten.
-Die bestehende Grow-Konfigurationsberechtigung ist zum Bearbeiten erforderlich.
+- Tag- und Nacht-Sollwerte sowie Regel-Toleranzen per Tipp einstellen oder direkt eingeben.
+- Schrittweite: 0,1 °C oder 1 Prozentpunkt Luftfeuchtigkeit.
+- Die jeweilige untere/obere Regelschwelle aktualisiert sich sofort (Sollwert minus/plus Toleranz).
+- Die Schwellen zeigen die klassische Berechnung. Rampen, VPD-Automatik, Gerätemodi und Schutzgrenzen können das Schalten beeinflussen.
+- Änderungen werden erst beim Speichern an der geöffneten Station übernommen. Profilvorlagen und Alarmgrenzen werden nicht geändert.
 
 Installation:
-1. Archiv ins lokale Growstar-Repository entpacken und die Ordnerstruktur beibehalten.
+1. Archiv ins lokale Growstar-Repository entpacken; die Ordnerstruktur beibehalten.
 2. Änderungen wie gewohnt nach GitHub main übertragen.
-3. Auf dem Raspberry Pi im Terminal ausführen:
+3. Auf dem Raspberry Pi im Terminal:
 
 cd ~/growstar &&
 git pull --ff-only origin main &&
@@ -23,9 +18,9 @@ python3 tests/regression/check_release_loader.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
-Die Benutzer-Einstellungen werden beim Start automatisch ergänzt. Keine zusätzlichen
-Pakete oder manuellen Datenbankschritte nötig. Seite anschließend neu laden.
+Dann die App neu laden. Keine neuen Pakete oder Datenbankänderungen nötig.
 
-Lokal geprüft: reale Flask- und SQLite-Pfade mit bestehenden Benutzerkonten, zwei
-Stationen ohne Hardware, Rechte, CSRF, Wertebereich und veraltete Dialoge; gerenderte
-Oberfläche bei 360 px in Chromium; Navigation und Release-Loader. Keine Live-Installation.
+Lokal geprüft: Chromium bei 320/360 px mit Temperatur- und Feuchtedialog, Tasten,
+Liveberechnung, Eingabeprüfung und Speichern; Flask/SQLite mit Stations- und Rechteprüfung,
+Toleranzgrenzen und Erkennung inzwischen geänderter Sollwerte; Release-Loader.
+Keine Live-Installation.
