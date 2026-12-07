@@ -1,0 +1,13 @@
+.chart-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 12px;
+    margin-top: 12px;
+    color: var(--muted, #94a3b8);
+    font-size: .72rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+.chart-sources[hidden] { display: none; }
+.chart-sources > span { min-width: 0; }
+.chart-sources > span:first-child { flex-basis: 100%; font-weight: 600; }

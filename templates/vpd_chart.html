@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}VPD-Chart · {{ tent_name }}{% endblock %}
 {% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chart-sources.css') }}?v=3.18.3">
+<script src="{{ url_for('static', filename='js/chart-sources.js') }}?v=3.18.3"></script>
 <style>
 *{box-sizing:border-box}:root{--bg:#0f172a;--panel:#1e293b;--muted:#94a3b8;--text:#e5e7eb;--line:rgba(148,163,184,.22)}
 body{margin:0;background:radial-gradient(circle at top left,rgba(34,197,94,.08),transparent 30rem),var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif}
@@ -43,6 +45,7 @@ body{margin:0;background:radial-gradient(circle at top left,rgba(34,197,94,.08),
     <div class="vc-canvas-wrap"><canvas id="vc-canvas" role="img" aria-label="VPD-Klimakarte mit Temperatur, Luftfeuchte und aktuellen Messpunkten"></canvas></div>
     <div class="vc-legend"><span><i style="background:#3676a8"></i>&lt; 0,4 kPa</span><span><i style="background:#259fa3"></i>0,4–0,8</span><span><i style="background:#4eae70"></i>0,8–1,2</span><span><i style="background:#c3a947"></i>1,2–1,6</span><span><i style="background:#ba624a"></i>&gt; 1,6</span></div>
     <div id="vc-detail" class="vc-detail" aria-live="polite">Messpunkte werden geladen …</div>
+    <div id="vc-sources" class="chart-sources"></div>
     <div class="vc-foot"><span>Farben sind feste Orientierungshilfen. Entscheidend sind deine eingestellten VPD-Ziele und Messwerte; die Chart schaltet keine Geräte.</span><a class="vc-link" href="{{ url_for('grow_control_tent_vpd', tent_id=tent_id) }}">VPD-Zeitverlauf →</a></div>
   </section>
 </main>
@@ -67,6 +70,7 @@ body{margin:0;background:radial-gradient(circle at top left,rgba(34,197,94,.08),
   }));
   function validPair(temp,hum){return temp!==null&&hum!==null&&temp>-30&&temp<60&&hum>=0&&hum<=100}
   function renderValues(){
+    GrowstarChartSources.render(el('vc-sources'),['vpd','outside_temp','outside_hum'],state,'Messquellen zurzeit nicht verfügbar');
     const temp=number(state?.temp),hum=number(state?.hum),outsideTemp=number(state?.outside_temp),outsideHum=number(state?.outside_hum);
     const inside=validPair(temp,hum)?number(state.vpd)??vpd(temp,hum):null;
     const outside=validPair(outsideTemp,outsideHum)?vpd(outsideTemp,outsideHum):null;
@@ -74,7 +78,7 @@ body{margin:0;background:radial-gradient(circle at top left,rgba(34,197,94,.08),
     el('vc-inside-meta').textContent=validPair(temp,hum)?`${fmt(temp)} °C · ${fmt(hum)} % rF`:'Innenwerte nicht verfügbar';
     el('vc-outside').textContent=outsideTemp===null?'-- °C':`${fmt(outsideTemp)} °C`;
     el('vc-outside-meta').textContent=outsideTemp===null?'Kein frischer Außensensorwert':
-      `${state.outside_temp_source?.label||'Außensensor'} · ${outsideHum===null?'Feuchte nicht verfügbar':`${fmt(outsideHum)} % rF · VPD ${fmt(outside,2)} kPa`}`;
+      outsideHum===null?'Feuchte nicht verfügbar':`${fmt(outsideHum)} % rF · VPD ${fmt(outside,2)} kPa`;
   }
   function draw(){
     const rect=canvas.getBoundingClientRect(),width=Math.round(rect.width),height=Math.round(rect.height);

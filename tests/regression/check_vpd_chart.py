@@ -60,7 +60,7 @@ def main():
             "VPD-Chart ist pro Station über die Diagrammreiter erreichbar")
     require("grow_control_tent_vpd_chart" in (ROOT / "templates/grow_control_diagrams.html").read_text(),
             "Diagrammübersicht führt zur neuen Chart")
-    require("outside_temp_source" in chart and "outside_hum" in chart and "outside_temp" in station,
+    require("js/chart-sources.js" in chart and "outside_hum" in chart and "outside_temp" in station,
             "Außentemperatur ist sichtbar; Außen-VPD benötigt zusätzlich frische Feuchte")
     require("item[\"outside_temp\"]" in api and "tent-outside" in hub,
             "Grow-Control-Übersicht zeigt frische Außentemperatur je Zelt")

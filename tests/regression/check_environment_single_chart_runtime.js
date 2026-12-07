@@ -47,7 +47,8 @@ const state = {snapshot_ts: now, last_loop_ts: now - 1, temp_ok: true, hum_ok: t
     outside_hum: 51, outside_hum_source: {last_seen: now - 1},
     light_ppfd: 420, light_ppfd_source: {last_seen: now - 1}};
 const context = {
-    document, Chart, console, Date, Set, Object, Number, String, JSON, TextDecoder,
+    document, Chart, console, Date, Set, Object, Number, String, JSON, TextDecoder, URLSearchParams,
+    location: {search: ""},
     localStorage: {getItem: () => JSON.stringify(series), setItem() {}},
     fetch: async url => {if (url.endsWith('/state')) stateRequests++;if (url.includes('/history?')) historyRequests.push(url);
         return {ok: true, json: async () => url === '/api/tents'
@@ -59,6 +60,8 @@ const context = {
     history: {replaceState() {}}, window: {location: {href: ''}, addEventListener() {}},
 };
 const sandbox = vm.createContext(context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../../static/js/chart-sources.js'), 'utf8'), sandbox);
+context.GrowstarChartSources = context.window.GrowstarChartSources;
 vm.runInContext(code, sandbox);
 setImmediate(async () => {
     if (calls.length !== 1) throw new Error(`Erwartet genau ein Diagramm, erhalten: ${calls.length}`);
@@ -103,19 +106,21 @@ setImmediate(async () => {
         throw new Error('Unbekannte Größe oder alter Abruf erzeugt eine falsche Prozentanzeige');
     vm.runInContext('finishHistoryLoad(loadGeneration)', sandbox);
     console.log('✅ Ladebalken zeigt echte übertragenen Bytes und schließt nach Abschluss');
-    if (stateRequests !== 0) throw new Error('Live startete ohne Benutzeraktion');
+    if (stateRequests !== 1 || vm.runInContext('liveRows.length || liveEnabled', sandbox))
+        throw new Error('Quellenabfrage darf keine Live-Aufzeichnung starten');
+    const sourceRequests = stateRequests;
     vm.runInContext('selectMetric("live")', sandbox);
     await new Promise(resolve => setImmediate(resolve));
     if (calls.length !== 1 || elements.get('history-card').hidden !== true ||
         elements.get('range-bar').hidden !== true || elements.get('live-controls').hidden !== false ||
         elements.get('compare-picker').hidden !== false || elements.get('compare-picker').open !== true ||
-        stateRequests !== 0)
+        stateRequests !== sourceRequests)
         throw new Error('Live-Reiter zeigt nur Live-Einstellungen ohne Historie und startet nicht selbstständig');
     const before = datasets[0].data.length;
     vm.runInContext('toggleLive()', sandbox);
     await new Promise(resolve => setImmediate(resolve));
     const live = calls[1];
-    if (stateRequests !== 1 || calls.length !== 2 || live === chart ||
+    if (stateRequests !== sourceRequests + 1 || calls.length !== 2 || live === chart ||
         datasets[0].data.length !== before || live.data.datasets[1].data.at(-1).y !== 22.1 || !live.updates)
         throw new Error('Live-Polling muss auf einem eigenen Canvas zeichnen, ohne die Historie zu verändern');
     if (live.options.events.length !== 1 || live.options.events[0] !== 'click')
@@ -136,7 +141,7 @@ setImmediate(async () => {
     await new Promise(resolve => setImmediate(resolve));
     activeTick();
     await new Promise(resolve => setImmediate(resolve));
-    if (stateRequests !== 1) throw new Error('Ausgeschaltete Live-Aufzeichnung fragt weiterhin Daten ab');
+    if (stateRequests !== sourceRequests + 1) throw new Error('Ausgeschaltete Live-Aufzeichnung fragt weiterhin Daten ab');
     console.log('✅ Eigener Live-Canvas bleibt unabhängig vom Zeitraum und stoppt die Abfrage wieder');
     const stale = vm.runInContext('liveSample({snapshot_ts: 2000, last_loop_ts: 1999, temp_ok: false, hum_ok: false, temp: 28, hum: 70, water_temp: 24, water_temp_source: {last_seen: 1800}})', sandbox);
     if (stale.temp !== null || stale.hum !== null || stale.water_temp !== null)
@@ -146,7 +151,8 @@ setImmediate(async () => {
     const requestsBefore = stateRequests;
     [...intervals.values()].forEach(callback => callback());
     await new Promise(resolve => setImmediate(resolve));
-    if (stateRequests !== requestsBefore) throw new Error('Live läuft nach Verlassen des Live-Reiters weiter');
+    if (stateRequests !== requestsBefore + 1 || vm.runInContext('liveEnabled', sandbox))
+        throw new Error('Historienaktualisierung muss nur Quellen abfragen, ohne Live fortzusetzen');
     console.log('✅ Veraltete Sensoren erzeugen Lücken und andere Reiter stoppen Live');
     vm.runInContext('openRangeDialog()', sandbox);
     const today = vm.runInContext('localDateInput(new Date())', sandbox);

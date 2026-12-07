@@ -45,6 +45,9 @@ const path=require('path');
   if(await page.locator('.outside-summary').count())throw Error('Feste Außenleiste noch vorhanden');
   await page.evaluate(()=>window.valuesTest({outside_temp:15.9,outside_temp_source:{label:'Außensensor'}}));
   if(await page.locator('#outside-temp-value').textContent()!=='15.9')throw Error('Temperatur falsch');
+  if(await page.locator('#outside-temp-card h2').textContent()!=='Temperatur' ||
+     await page.locator('#outside-temp-card .sub').textContent()!=='Außentemperatur' ||
+     (await page.locator('#outside-temp-card').textContent()).includes('Außensensor'))throw Error('Außentemperatur: Titel/Unterzeile oder Sensorname falsch');
   await page.evaluate(()=>window.valuesTest({outside_temp:null}));
   if(await page.locator('#outside-temp-value').textContent()!=='--')throw Error('Fehlender Wert wird als Null angezeigt');
   config.DASH_ENV.outside_hum=true;
@@ -52,6 +55,9 @@ const path=require('path');
   await page.evaluate(()=>window.renderTest());
   await page.evaluate(()=>window.valuesTest({outside_temp:0,outside_hum:63.2,outside_hum_source:{label:'Feuchtesensor'}}));
   if(await page.locator('#outside-hum-value').textContent()!=='63.2' || await page.locator('#outside-temp-value').textContent()!=='0.0')throw Error('Außenfeuchte oder echte Nulltemperatur falsch');
+  if(await page.locator('#outside-hum-card h2').textContent()!=='Feuchtigkeit' ||
+     await page.locator('#outside-hum-card .sub').textContent()!=='Außenfeuchtigkeit' ||
+     (await page.locator('#outside-hum-card').textContent()).includes('Feuchtesensor'))throw Error('Außenfeuchtigkeit: Titel/Unterzeile oder Sensorname falsch');
   if(!(await page.locator('#outside-hum-link').getAttribute('href')).includes('series=hum,outside_hum'))throw Error('Vergleichslink falsch');
   for(const width of [390,1024]){
    await page.setViewportSize({width,height:844});

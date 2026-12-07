@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ metric_title }} – {{ tent_name }}{% endblock %}
 {% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chart-sources.css') }}?v=3.18.3">
+<script src="{{ url_for('static', filename='js/chart-sources.js') }}?v=3.18.3"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
 <style>
@@ -47,14 +49,14 @@
 <div id="history-loading" class="history-loading" role="progressbar" aria-label="Messwerte laden" aria-valuemin="0" aria-valuemax="100" hidden><div class="loading-label"><span id="loading-message">Messwerte werden geladen …</span><span id="loading-detail" class="loading-detail"></span></div><div class="loading-track"><span id="loading-fill" class="loading-fill indeterminate"></span></div></div>
 <details id="compare-picker" class="compare-picker" hidden><summary id="compare-picker-title">Messwerte anzeigen · Kurven auswählen</summary><p>Die gewählten Kurven erscheinen im jeweiligen Diagramm. Innen-, Wasser- und Außentemperatur nutzen dieselbe °C-Achse.</p><div id="compare-options" class="compare-options"></div></details>
 <div id="live-controls" class="live-controls" hidden><button id="live-toggle" class="pill" type="button" aria-pressed="false" onclick="toggleLive()">● Live-Aufzeichnung starten</button><span id="live-status" class="live-status" role="status" aria-live="polite">Aus · eigene Live-Ansicht</span></div>
-<section id="live-panel" class="live-panel" aria-label="Live-Aufzeichnung" hidden><div class="live-panel-heading"><span id="live-indicator" class="live-indicator"></span>Live-Aufzeichnung · letzte 5 Minuten</div><div class="live-canvas"><canvas id="live-chart"></canvas></div><div class="live-note">Neue Messwerte erscheinen rechts. Werte lassen sich antippen und verschwinden nach zwei Sekunden. Diese Aufzeichnung bleibt nur während dieses Seitenbesuchs erhalten.</div></section>
+<section id="live-panel" class="live-panel" aria-label="Live-Aufzeichnung" hidden><div class="live-panel-heading"><span id="live-indicator" class="live-indicator"></span>Live-Aufzeichnung · letzte 5 Minuten</div><div class="live-canvas"><canvas id="live-chart"></canvas></div><div id="live-sources" class="chart-sources"></div><div class="live-note">Neue Messwerte erscheinen rechts. Werte lassen sich antippen und verschwinden nach zwei Sekunden. Diese Aufzeichnung bleibt nur während dieses Seitenbesuchs erhalten.</div></section>
 <div id="metric-summary" class="summary">
 <div class="summary-card current"><div class="summary-label">Aktuell</div><div class="live-value"><span id="current-value">--</span> <span id="current-unit"></span></div><div class="live-meta"><span class="dot"></span><span>Stationshistorie</span></div></div>
 <div class="summary-card"><div class="summary-label">Minimum</div><div class="stat-value"><span id="min">--</span> <span class="stat-unit"></span></div></div>
 <div class="summary-card"><div class="summary-label">Durchschnitt</div><div class="stat-value"><span id="avg">--</span> <span class="stat-unit"></span></div></div>
 <div class="summary-card"><div class="summary-label">Maximum</div><div class="stat-value"><span id="max">--</span> <span class="stat-unit"></span></div></div>
 </div>
-<div id="history-card" class="chart-card"><div><div class="chart-title" id="chart-title">Verlauf</div><div class="chart-subtitle" id="chart-subtitle">Letzte 24 Stunden</div></div><div id="single-chart" class="chart-wrap"><canvas id="chart"></canvas><div id="empty" class="empty">Für diesen Zeitraum sind noch keine Messwerte gespeichert.</div></div><div id="compare-views" class="compare-views" hidden></div><div class="footer-note">Automatische Aktualisierung alle 60 Sekunden</div></div>
+<div id="history-card" class="chart-card"><div><div class="chart-title" id="chart-title">Verlauf</div><div class="chart-subtitle" id="chart-subtitle">Letzte 24 Stunden</div></div><div id="single-chart" class="chart-wrap"><canvas id="chart"></canvas><div id="empty" class="empty">Für diesen Zeitraum sind noch keine Messwerte gespeichert.</div></div><div id="compare-views" class="compare-views" hidden></div><div id="history-sources" class="chart-sources"></div><div class="footer-note">Automatische Aktualisierung alle 60 Sekunden</div></div>
 </div>
 <script>
 const TENT_ID={{ tent_id|tojson }}, INITIAL_METRIC={{ initial_metric|tojson }};
@@ -77,6 +79,21 @@ if(INITIAL_METRIC==="compare"){
  if(requested.length){selectedSeries.clear();requested.forEach(key=>selectedSeries.add(key));}
 }
 const byId=id=>document.getElementById(id), fmt=(v,d)=>v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v).toFixed(d):"--";
+let sourceState=null,sourceStatus="Messquellen werden geladen …",sourceGeneration=0;
+function renderSources(){
+ const keys=metric==="compare"||metric==="live"?[...selectedSeries]:[metric];
+ if(showSecondary&&(metric==="temp"||metric==="hum"))keys.push(metric==="temp"?"hum":"temp");
+ GrowstarChartSources.render(byId(metric==="live"?"live-sources":"history-sources"),keys,sourceState,sourceStatus);
+}
+async function refreshSources(){
+ const generation=++sourceGeneration;
+ try{
+  const response=await fetch(`/api/tents/${encodeURIComponent(TENT_ID)}/state`,{cache:"no-store"});
+  if(!response.ok)throw new Error(`HTTP ${response.status}`);
+  const state=await response.json();if(generation!==sourceGeneration)return;
+  sourceState=state;renderSources();
+ }catch(error){if(generation===sourceGeneration){sourceState=null;sourceStatus="Messquellen zurzeit nicht verfügbar";renderSources()}}
+}
 function downsample(d,m){if(d.length<=m)return d;const s=Math.ceil(d.length/m),o=d.filter((_,i)=>i%s===0),last=d[d.length-1];if(o[o.length-1]!==last)o.push(last);return o}
 function vals(d,f){return d.map(r=>r[f]===null||r[f]===undefined?NaN:Number(r[f])).filter(Number.isFinite)}
 function currentMetricConfig(){return METRICS[metric]}
@@ -107,6 +124,7 @@ function updateHeader(){
  byId("single-chart").hidden=metric==="compare"||metric==="live";byId("compare-views").hidden=metric!=="compare";
  byId("live-controls").hidden=metric!=="live";byId("live-panel").hidden=metric!=="live"||!liveRows.length&&!liveEnabled;
  document.querySelector(".page").classList.toggle("wide",metric==="compare"||metric==="live");
+ renderSources();
 }
 function metricUrlForTent(tentId,m){const b=`/grow-control/tents/${encodeURIComponent(tentId)}`;return m==="temp"?`${b}/temperature`:m==="hum"?`${b}/humidity`:m==="vpd"?`${b}/vpd`:m==="water_temp"?`${b}/water-temperature`:m==="compare"?`${b}/compare`:m==="live"?`${b}/live-chart`:`${b}/ppfd`}
 function metricUrl(m){return metricUrlForTent(TENT_ID,m)}
@@ -153,7 +171,7 @@ async function readHistory(response,generation){
 }
 function toggleTarget(){if(!currentMetricConfig().target)return;showTarget=!showTarget;updateHeader();const target=chart?.data.datasets.find(dataset=>dataset.isTarget);if(target){target.hidden=!showTarget;chart.update("none")}}
 function toggleSecondary(){if(metric!=="temp"&&metric!=="hum")return;clearTooltip();showSecondary=!showSecondary;updateHeader();load()}
-function setupCompareOptions(){const container=byId("compare-options");Object.entries(COMPARE_SERIES).forEach(([key,item])=>{const label=document.createElement("label"),box=document.createElement("input");box.type="checkbox";box.checked=selectedSeries.has(key);box.setAttribute("aria-label",`${item.label} ${COMPARE_GROUPS[item.group].title}`);box.addEventListener("change",()=>{if(box.checked)selectedSeries.add(key);else selectedSeries.delete(key);try{localStorage.setItem(`growstar-chart-series:${TENT_ID}`,JSON.stringify([...selectedSeries]))}catch(_error){}if(metric==="live")renderLiveChart();else load()});label.append(box,document.createTextNode(`${item.label} · ${COMPARE_GROUPS[item.group].title.split(" · ")[0]}`));container.appendChild(label)})}
+function setupCompareOptions(){const container=byId("compare-options");Object.entries(COMPARE_SERIES).forEach(([key,item])=>{const label=document.createElement("label"),box=document.createElement("input");box.type="checkbox";box.checked=selectedSeries.has(key);box.setAttribute("aria-label",`${item.label} ${COMPARE_GROUPS[item.group].title}`);box.addEventListener("change",()=>{if(box.checked)selectedSeries.add(key);else selectedSeries.delete(key);try{localStorage.setItem(`growstar-chart-series:${TENT_ID}`,JSON.stringify([...selectedSeries]))}catch(_error){}renderSources();if(metric==="live")renderLiveChart();else load()});label.append(box,document.createTextNode(`${item.label} · ${COMPARE_GROUPS[item.group].title.split(" · ")[0]}`));container.appendChild(label)})}
 function renderComparison(rows){
  if(comparisonChart){comparisonChart.destroy();comparisonChart=null}
  const container=byId("compare-views");container.replaceChildren();
@@ -208,6 +226,7 @@ async function pollLive(){
   if(!response.ok)throw new Error(`HTTP ${response.status}`);
   const state=await response.json();
   if(generation!==liveGeneration||!liveEnabled||metric!=="live"||document.hidden)return;
+  sourceGeneration++;sourceState=state;renderSources();
   const row=liveSample(state),previous=liveRows.at(-1);
   if(previous&&row.ts<=previous.ts)return;
   if(liveGapPending){const gap={ts:row.ts-0.001};Object.keys(COMPARE_SERIES).forEach(key=>gap[key]=null);liveRows.push(gap);liveGapPending=false}
@@ -215,7 +234,7 @@ async function pollLive(){
   liveRows=liveRows.filter(item=>item.ts*1000>=Date.now()-LIVE_WINDOW_MS).slice(-120);
   if(liveChart){liveChart.data.datasets.forEach(dataset=>{dataset.data=points(liveRows,dataset.seriesKey);dataset.pointRadius=liveRows.length<2?3:0});liveChart.options.scales.x=liveScale(Date.now());liveChart.update()}
   liveMessage(Object.keys(COMPARE_SERIES).some(key=>selectedSeries.has(key)&&row[key]!==null)?"Live · neue Punkte alle 5 Sekunden":"Live · warte auf frische Sensorwerte","running");
- }catch(error){if(generation===liveGeneration&&liveEnabled){liveGapPending=true;liveMessage(`Live-Verbindung unterbrochen (${error.message})`,"err")}}
+ }catch(error){if(generation===liveGeneration&&liveEnabled){sourceGeneration++;sourceState=null;sourceStatus="Messquellen zurzeit nicht verfügbar";renderSources();liveGapPending=true;liveMessage(`Live-Verbindung unterbrochen (${error.message})`,"err")}}
  finally{liveBusy=false}
 }
 function stopLive(){
@@ -252,6 +271,7 @@ async function load(){
  const generation=++loadGeneration,c=currentMetricConfig(),requestedMetric=metric,requestedRange=currentRange,requestedBounds=customBounds;
  if(historyController)historyController.abort();historyController=null;
  if(requestedMetric==="live"){byId("history-loading").hidden=true;return}
+ refreshSources();
  historyController=typeof AbortController==="function"?new AbortController():null;
  beginHistoryLoad(generation);
  if(requestedMetric==="compare"){

@@ -1,19 +1,32 @@
-Growstar 3.18.2 – Außenwerte als Dashboard-Kacheln
+Growstar 3.18.3 – Kompakte Außenkacheln und Sensorquellen im Diagramm
+Basis: GitHub main d31ccd7 (3.18.2), 07.12.2026
 
-Basis: spiefer87-del/growstar main, Commit aa5acdcb31d308d5b87cd565a400672bb71ce8de (3.18.1).
+Änderungen:
+- Außenkacheln: Titel Temperatur / Feuchtigkeit; Unterzeile Außentemperatur / Außenfeuchtigkeit im normalen .sub-Format.
+- Keine Sensornamen in den Dashboard-Kacheln.
+- Dezente Quellenhinweise unter Zeitverläufen, Vergleich, Live und VPD-Chart.
+- Nur ausgewählte Messgrößen; VPD nennt Temperatur- und Feuchtequelle.
+- Aktive Fallback-Quelle mit Kennzeichnung, Messwertausfall und Quellenabruf-Fehler berücksichtigt.
+- Quellen zeigen aktuellen Abfragestand. Historische Sensorherkunft ist nicht gespeichert und wird nicht behauptet.
 
-Außentemperatur und Außenfeuchtigkeit sind normale Umgebungskacheln. Die feste Temperaturleiste entfällt. Unter Design → Umgebungs-Kacheln lassen sich beide über die vorhandenen Schalter und Pfeile ein-/ausblenden und verschieben. Sichtbarkeit und Reihenfolge werden weiterhin pro Station gespeichert. Beide neuen Kacheln sind zunächst sichtbar, soweit keine bestehende ausdrückliche Einstellung etwas anderes vorgibt. Alte Sichtbarkeiten und Reihenfolgen bleiben erhalten.
+Installation:
+1. Dateien mit Verzeichnisstruktur in das lokale Growstar-Repository kopieren.
+2. Änderungen wie gewohnt nach GitHub main übertragen.
+3. Auf dem Raspberry Pi im Terminal:
 
-Die Kacheln zeigen Messwert und Sensorquelle; fehlende Werte erscheinen als --. Ein Klick öffnet den Vergleich mit passenden Innen-/Außenkurven. Ohne Kachellink bleibt die bisherige Vergleichsauswahl unverändert. Keine Sensorzuordnung, Sollwerte oder Regelungslogik werden verändert.
-
-Auf dem Laptop entpacken und alle enthaltenen Programmdateien mit gleicher Struktur nach GitHub main hochladen und committen. Danach auf dem Raspberry über Pi Connect:
-
-cd /home/pi5/growstar && \
-git pull --ff-only origin main && \
-python3 tests/regression/check_environment_compare.py && \
-sudo systemctl restart growstar && \
+cd ~/growstar &&
+git pull --ff-only origin main &&
+python3 tests/regression/check_release_loader.py &&
+sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
-Anschließend Dashboard und Designseite neu laden; in der Android-App Menü → Neu laden. Dort Außenkacheln auswählen, Position einstellen und Design speichern. Keine config.json, profiles.json oder Datenbankdateien enthalten.
+Anschließend Dashboard und Diagramme neu laden.
+Keine neuen Python-Pakete und keine Datenbankmigration nötig.
 
-Geprüft: Browserintegration der Designseite einschließlich Speichern, Umsortieren, Ein-/Ausblenden und Wiederanzeigen. Werte, fehlende Werte und echte Nulltemperatur, Vergleichslink und erlaubte Kurvenwahl, mobile/desktop Breite 390/1024 px. Bestehende Vergleichs-, Einzeldiagramm- und Release-Loader-Tests erfolgreich. Nicht auf dem Raspberry installiert.
+Lokal geprüft:
+- check_chart_sources.js mit Chromium: Innen, Außen, Wasser, Licht, VPD, Vergleich, Live, Fallback, Ausfall, sichere Textausgabe, 390/1024 px, separate VPD-Karte.
+- check_outside_dashboard_tiles.js mit Chromium: Design, Reihenfolge, Sichtbarkeit, Titel/Unterzeilen, keine Sensornamen, Null-/Leerwerte, Vergleichslink.
+- check_environment_single_chart_runtime.js: Vergleich, Live, Ladebalken, Kalender.
+- check_environment_single_chart.py, check_vpd_chart.py, check_release_loader.py (181 Release-Nodes).
+- git diff --check.
+Keine Prüfung an deiner laufenden Hardware durchgeführt.
