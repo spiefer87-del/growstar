@@ -158,6 +158,32 @@ def main():
                 Path(fixture_dir, 'preferences.html').write_text(editor.get(settings_url).text, encoding='utf-8')
                 assert editor.post(settings_url, data=dict(prefs, csrf_token="test-csrf", humidity_action="quick")).status_code == 303
                 Path(fixture_dir, 'station-both.html').write_text(editor.get(station_url).text, encoding='utf-8')
+
+            colors = dict(prefs, csrf_token="test-csrf", background="custom",
+                          background_color="#000000", device_on_color="#FF69B4",
+                          device_off_color="#000000", environment_color="#ffffff",
+                          **{"tile_fan_on_color": "#008b8b", "tile_fan_off_color": "#0a0a0a",
+                             "tile_temp_color": "#eae6ff", "tile_outside-temp_color": "#ffcd59"})
+            disallowed = dict(colors, device_on_color="#123456; color: red")
+            assert editor.post(settings_url, data=disallowed).status_code == 400
+            assert editor.post(settings_url, data=dict(colors, background_color="")).status_code == 400
+            assert editor.post(settings_url, data=colors).status_code == 303
+            themed = sign_in(app, editor_id).get(station_url).text
+            assert 'data-app-background="custom"' in themed
+            assert '--app-device-on-color:#ff69b4;--app-device-on-ink:#000000' in themed
+            assert '--app-device-off-color:#000000;--app-device-off-ink:#ffffff' in themed
+            assert '#device-grid #fan-card.on' in themed and '#device-grid #fan-card.off' in themed
+            assert '#env-grid #temp-card.env' in themed and '#env-grid #outside-temp-card.env' in themed
+            assert '--app-device-on-color' not in reader.get(station_url).text
+            assert 'data-quick-setpoint="temp"' in themed
+            if fixture_dir:
+                Path(fixture_dir, 'station-themed.html').write_text(themed, encoding='utf-8')
+            assert editor.post(settings_url, data=dict(colors, tile_fan_on_color="")).status_code == 303
+            reset = editor.get(station_url).text
+            assert '#device-grid #fan-card.on' not in reset
+            assert '#device-grid #fan-card.off' in reset and '--app-device-on-color:#ff69b4' in reset
+            print("✅ Freie Farben und Kontrast je Konto, ungültige CSS-Werte und Rücksetzen einzelner Farben geprüft")
+
             print("✅ Schreibrechte, getrennte Kachelwahl, Stationstrennung, Teilupdate, Wertebereich und veraltete Dialoge geprüft")
 
 

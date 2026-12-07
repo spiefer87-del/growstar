@@ -246,7 +246,7 @@ h3 {
 .device-detail {
     margin-top: 5px;
     min-height: 1.1em;
-    color: rgba(255,255,255,.72);
+    color: var(--app-tile-ink,rgba(255,255,255,.72));
     font-size: .68rem;
     line-height: 1.25;
 }
@@ -304,7 +304,7 @@ h3 {
 }
 .vpd-log-shortcut[hidden] { display: none; }
 .card.env-outside{border-color:rgba(56,189,248,.4);background:linear-gradient(145deg,rgba(14,165,233,.16),rgba(30,41,59,.9))}
-.card.env-outside h2{color:#bae6fd;overflow-wrap:anywhere}
+.card.env-outside h2{color:var(--app-tile-ink,#bae6fd);overflow-wrap:anywhere}
 
 .grid {
     display: grid;
@@ -349,6 +349,7 @@ h3 {
     justify-content: center;
     align-items: center;
     text-align: center;
+    color: var(--app-tile-ink,inherit);
     height: 100%;
     min-height: 120px;
     transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
@@ -356,11 +357,11 @@ h3 {
 .card h2 {
     margin: 0 0 8px;
     font-size: .85rem;
-    color: var(--muted);
+    color: var(--app-tile-ink,var(--muted));
     text-transform: uppercase;
 }
 .value { font-size: 1.6rem; font-weight: 600; }
-.sub { margin-top: 6px; font-size: .8rem; color: var(--muted); }
+.sub { margin-top: 6px; font-size: .8rem; color: var(--app-tile-ink,var(--muted)); }
 
 @media (hover:hover) {
     .card-link:hover .card {
@@ -495,6 +496,14 @@ h3 {
 @media (prefers-reduced-motion: reduce) {
     .card { transition: none; }
 }
+{% if app_theme is defined %}
+{% for tile in app_theme.tiles %}
+{% if tile.state == 'env' %}#env-grid{% else %}#device-grid{% endif %} #{{ tile.id }}-card.{{ tile.state }} {
+    background: {{ tile.color }};
+    --app-tile-ink: {{ tile.ink }};
+}
+{% endfor %}
+{% endif %}
 </style>
 {% endblock %}
 
@@ -785,7 +794,7 @@ h3 {
             : action.power === false ? "AUS" : "--";
         const level = optionalNumber(action.controller?.level);
         if (device === "fan" && action.power === true && level === 0) {
-            return `${label}: 0 % angefordert · Strom an`;
+            return `${label}: 0 % angefordert`;
         }
         return `${label} ${power}` + (
             action.power === true && Number.isFinite(level)
@@ -1047,7 +1056,7 @@ h3 {
         const mode = device.mode ?? state.device_modes?.[name] ?? "OFF";
         const isShadow = Boolean(state.shadow_enabled && !state.control_enabled);
         const vpd = device.vpd_control || {};
-        let detailText = "";
+        let detailText = "", blowerIdle = false;
 
         if (modeEl) modeEl.textContent = MODE_LABELS[mode] || mode;
 
@@ -1080,7 +1089,7 @@ h3 {
             const on = Boolean(device.physical_on);
             label.textContent = on ? "EIN" : "AUS";
             card.className = on ? "card device on" : "card device off";
-            const blowerIdle = name === "fan" && mode === "ENV" && on && (
+            blowerIdle = name === "fan" && mode === "ENV" && on && (
                 device.env_phase === "controller_idle" ||
                 (vpd.participating && vpd.ready && !vpd.fallback &&
                     vpd.action?.power === true && vpd.action?.controller?.level === 0)
@@ -1091,7 +1100,6 @@ h3 {
                     label.textContent = "0 %";
                     card.className = "card device off";
                 }
-                detailText = stopped ? "Motor aus · Controller versorgt" : "0 % angefordert · Strom an";
             } else if (on && detail) {
                 detailText = controllerDetail(
                     name,
@@ -1119,7 +1127,7 @@ h3 {
             badge.textContent = waiting ? "🧠 VPD WARTET" : "🧠 VPD AUTO";
             card.classList.add("vpd-controlled");
             if (modeEl) modeEl.textContent = "VPD intelligent";
-            detailText = waiting
+            detailText = blowerIdle ? "" : waiting
                 ? `${vpd.stage_label || "AUTO wartet"} · ${vpd.reason || "Sensorbasis prüfen"}`
                 : `${vpd.stage_label || "VPD steuert"} · ${vpdActionText(name, vpd.action)}`;
             const link = card.closest("a");

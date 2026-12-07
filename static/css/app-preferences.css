@@ -99,3 +99,86 @@ body.app-preferences-page { margin: 0; min-height: 100vh; background: #0f172a; }
 .climate-quick-stepper input::-webkit-outer-spin-button { appearance: none; margin: 0; }
 .climate-quick-thresholds { padding: 10px 12px; border-radius: 10px; background: #10192a; font-size: .88rem; line-height: 1.5; }
 .climate-quick-thresholds p { margin: 4px 0 0; font-size: .8rem; }
+
+/* Personal colors are scoped to editable tile types, leaving warning states intact. */
+body[data-app-background="custom"] { --app-custom-bg: var(--app-background-color, #0f172a); }
+body[data-app-background="custom"] :is(.app-preferences > header h1, .app-preferences > header p,
+    [data-growstar-app-content] > h3, .heading-content h1, .heading-content .heading-meta) {
+    color: var(--app-background-ink, #e5e7eb);
+}
+body[data-app-colors~="environment"] :is(#env-grid .card.env:not(.env-outside), [data-preview-tile="environment"]) {
+    background: var(--app-environment-color);
+    --app-tile-ink: var(--app-environment-ink);
+}
+body[data-app-colors~="outside"] :is(#env-grid .card.env-outside, [data-preview-tile="outside"]) {
+    background: var(--app-outside-color);
+    --app-tile-ink: var(--app-outside-ink);
+}
+body[data-app-colors~="device-on"] :is(#device-grid .card.device.on, [data-preview-tile="device-on"]) {
+    background: var(--app-device-on-color);
+    --app-tile-ink: var(--app-device-on-ink);
+}
+body[data-app-colors~="device-off"] :is(#device-grid .card.device.off, [data-preview-tile="device-off"]) {
+    background: var(--app-device-off-color);
+    --app-tile-ink: var(--app-device-off-ink);
+}
+.app-color-grid, .app-color-preview {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
+    gap: 12px;
+}
+.app-color-preview {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0 0 12px;
+}
+.app-preview-tile {
+    min-width: 0;
+    display: grid;
+    place-content: center;
+    gap: 2px;
+    min-height: 78px;
+    padding: 8px;
+    border: 1px solid #53627a;
+    border-radius: 12px;
+    background: #1e293b;
+    color: var(--app-tile-ink, #f8fafc);
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+.app-preview-tile span { font-size: .73rem; }
+[data-preview-tile="outside"] { background: #172b43; }
+[data-preview-tile="device-on"] { background: linear-gradient(135deg, #14532d, #16a34a); }
+[data-preview-tile="device-off"] { background: linear-gradient(135deg, #0f172a, #334155); }
+.app-color-row {
+    display: grid;
+    grid-template-columns: 50px minmax(0, 1fr) 44px;
+    align-items: stretch;
+    gap: 7px;
+}
+.app-color-row :is(input, button) {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid #4a5d77;
+    border-radius: 9px;
+    background: #10192a;
+    color: #e5e7eb;
+    font: inherit;
+}
+.app-color-row input[type="text"] { width: 100%; padding: 8px 9px; }
+.app-color-row input[type="color"] { width: 100%; padding: 4px; cursor: pointer; }
+.app-color-reset { padding: 0; cursor: pointer; }
+.app-color-details, .app-color-device {
+    margin-top: 12px;
+    padding: 0 10px 10px;
+    border: 1px solid #35445a;
+    border-radius: 12px;
+}
+.app-color-details > summary, .app-color-device > summary {
+    padding-block: 10px 0;
+    font-weight: 650;
+    cursor: pointer;
+}
+@media (max-width: 460px) {
+    .app-color-preview { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+}

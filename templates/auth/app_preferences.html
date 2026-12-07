@@ -1,6 +1,18 @@
 {% extends "base.html" %}
 {% block title %}App-Einstellungen – Growstar{% endblock %}
 {% block body_class %}app-preferences-page{% endblock %}
+{% macro color_input(key, label, fallback, preview, scope='') %}
+{% set value = preferences.get(key, '') %}
+<div class="app-color-control" data-color-field="{{ key }}" data-color-preview="{{ preview }}" data-color-scope="{{ scope }}">
+    <label for="color-{{ key }}">{{ label }}</label>
+    <div class="app-color-row">
+        <input type="color" value="{{ value or fallback }}" data-color-picker data-color-fallback="{{ fallback }}" aria-label="Farbwähler: {{ label }}{% if scope %}, {{ scope }}{% endif %}">
+        <input type="text" id="color-{{ key }}" name="{{ key }}" value="{{ value }}" data-color-text
+               placeholder="Standard" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" autocapitalize="off" autocomplete="off">
+        <button type="button" class="app-color-reset" data-color-reset aria-label="Farbe zurücksetzen: {{ label }}{% if scope %}, {{ scope }}{% endif %}">↺</button>
+    </div>
+</div>
+{% endmacro %}
 {% block page %}
 <main class="app-preferences">
     <header>
@@ -12,17 +24,54 @@
     <p class="app-pref-notice" role="status">{{ message }}</p>
     {% endfor %}
     {% if error %}<p class="app-pref-error" role="alert">{{ error }}</p>{% endif %}
-    <form class="app-pref-form" method="post" action="{{ url_for('app_preferences_page') }}">
+    <form id="app-pref-form" class="app-pref-form" method="post" action="{{ url_for('app_preferences_page') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <fieldset>
-            <legend>Darstellung</legend>
+            <legend>Hintergrund</legend>
             <label for="app-background">Hintergrundfarbe</label>
             <select id="app-background" name="background">
                 {% for key, label in backgrounds.items() %}
                 <option value="{{ key }}"{% if key == preferences.background %} selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
-            <p>Die Vorschau ändert sich sofort. Mit „Speichern“ übernimmst du die Farbe.</p>
+            {{ color_input('background_color', 'Eigene Hintergrundfarbe', color_fields.background_color[1], 'background') }}
+        </fieldset>
+        <fieldset>
+            <legend>Kachelfarben im Stationsdashboard</legend>
+            <p>Wähle jede Farbe getrennt. Leere Felder übernehmen die Standardfarbe, ↺ setzt die jeweilige Farbe zurück.</p>
+            <div class="app-color-preview" aria-label="Live-Vorschau deiner Kachelfarben">
+                {% for role, name, value in [('environment', 'Temperatur', '22 °C'), ('outside', 'Außen', '16 °C'), ('device-on', 'Gerät', 'EIN'), ('device-off', 'Gerät', 'AUS')] %}
+                <div class="app-preview-tile" data-preview-tile="{{ role }}"><span>{{ name }}</span><strong>{{ value }}</strong></div>
+                {% endfor %}
+            </div>
+            <div class="app-color-grid">
+                {% for key, (label, fallback) in color_fields.items() if key != 'background_color' %}
+                    {{ color_input(key, label, fallback, key.removesuffix('_color').replace('_', '-')) }}
+                {% endfor %}
+            </div>
+            <details class="app-color-details">
+                <summary>Einzelne Umgebungskacheln</summary>
+                <p>Eine eigene Farbe hier hat Vorrang vor der Gruppenfarbe.</p>
+                <div class="app-color-grid">
+                    {% for tile, label in env_tile_colors.items() %}
+                    {% set role = 'outside' if tile.startswith('outside-') else 'environment' %}
+                    {{ color_input('tile_' ~ tile ~ '_color', label, color_fields[role ~ '_color'][1], role, label) }}
+                    {% endfor %}
+                </div>
+            </details>
+            <details class="app-color-details">
+                <summary>Einzelne Gerätekacheln</summary>
+                <p>Je Gerät kannst du „Ein“ und „Aus“ unabhängig anpassen. Die Farben gelten für dein Konto in allen Stationen.</p>
+                {% for tile, label in device_tile_colors.items() %}
+                <details class="app-color-device">
+                    <summary>{{ label }}</summary>
+                    <div class="app-color-grid">
+                        {{ color_input('tile_' ~ tile ~ '_on_color', 'Ein', color_fields.device_on_color[1], 'device-on', label) }}
+                        {{ color_input('tile_' ~ tile ~ '_off_color', 'Aus', color_fields.device_off_color[1], 'device-off', label) }}
+                    </div>
+                </details>
+                {% endfor %}
+            </details>
         </fieldset>
         <fieldset>
             <legend>Kachelaktionen im Stationsdashboard</legend>
@@ -48,17 +97,5 @@
 </main>
 {% endblock %}
 {% block scripts %}
-<script>
-    const backgroundSelect = document.getElementById('app-background');
-    const savedBackground = document.body.dataset.appBackground;
-    backgroundSelect.addEventListener('change', () => {
-        document.body.dataset.appBackground = backgroundSelect.value;
-    });
-    window.addEventListener('pageshow', event => {
-        if (event.persisted) {
-            backgroundSelect.value = savedBackground;
-            document.body.dataset.appBackground = savedBackground;
-        }
-    });
-</script>
+<script defer src="{{ url_for('static', filename='js/app-colors.js') }}?v=3.18.8"></script>
 {% endblock %}

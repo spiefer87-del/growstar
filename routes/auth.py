@@ -14,6 +14,9 @@ from flask import (
 from auth.app_preferences import (
     ACTIONS,
     BACKGROUNDS,
+    COLOR_FIELDS,
+    DEVICE_TILE_COLORS,
+    ENV_TILE_COLORS,
     read_app_preferences,
     validate_app_preferences,
 )
@@ -92,7 +95,7 @@ def register(app):
             if not validate_csrf_token(request.form.get("csrf_token")):
                 abort(400, "Ungültiges CSRF-Token")
             try:
-                preferences = validate_app_preferences(request.form)
+                preferences = validate_app_preferences(request.form, preferences)
             except ValueError as exc:
                 error = str(exc)
             else:
@@ -102,7 +105,9 @@ def register(app):
 
         return render_template(
             "auth/app_preferences.html", preferences=preferences,
-            backgrounds=BACKGROUNDS, actions=ACTIONS, error=error,
+            backgrounds=BACKGROUNDS, color_fields=COLOR_FIELDS,
+            env_tile_colors=ENV_TILE_COLORS, device_tile_colors=DEVICE_TILE_COLORS,
+            actions=ACTIONS, error=error,
         ), 400 if error else 200
 
     @app.post("/logout", endpoint="auth_logout")

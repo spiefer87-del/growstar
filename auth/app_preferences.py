@@ -1,6 +1,7 @@
 """Allowlisted presentation preferences for one authenticated account."""
 
 import json
+import re
 
 BACKGROUNDS = {
     "standard": "Growstar Standard",
@@ -8,6 +9,7 @@ BACKGROUNDS = {
     "forest": "Waldgrün",
     "midnight": "Mitternachtsblau",
     "aubergine": "Aubergine",
+    "custom": "Eigene Farbe",
 }
 ACTIONS = {"chart": "Diagramm öffnen", "quick": "Schnellmenü öffnen"}
 _OPTIONS = {
@@ -17,6 +19,73 @@ _OPTIONS = {
 }
 
 
+COLOR_FIELDS = {
+    "background_color": ("Hintergrund", "#0f172a"),
+    "environment_color": ("Umgebungskacheln", "#1e293b"),
+    "outside_color": ("Außenkacheln", "#172b43"),
+    "device_on_color": ("Geräte: Ein", "#167b41"),
+    "device_off_color": ("Geräte: Aus", "#243247"),
+}
+ENV_TILE_COLORS = {
+    "temp": "Temperatur",
+    "hum": "Luftfeuchtigkeit",
+    "vpd": "VPD",
+    "profile": "Profil",
+    "outside-temp": "Außentemperatur",
+    "outside-hum": "Außenfeuchtigkeit",
+    "ph": "pH-Wert",
+    "ec": "EC-Wert",
+    "water-temp": "Wassertemperatur",
+    "light-level": "Helligkeit",
+}
+DEVICE_TILE_COLORS = {
+    "heating": "Heizung", "light": "Beleuchtung", "fan": "Lüfter",
+    "vent": "Ventilator", "irrigation": "Bewässerung", "humidifier": "Luftbefeuchter",
+    "dehumidifier": "Entfeuchter", "light2": "Licht 2", "vent2": "Ventilator 2",
+    "aux1": "Zusatzgerät 1", "aux2": "Zusatzgerät 2", "aux3": "Zusatzgerät 3", "aux4": "Zusatzgerät 4",
+}
+_TILE_FIELDS = {
+    **{f"tile_{tile}_color": (tile, "env", label) for tile, label in ENV_TILE_COLORS.items()},
+    **{f"tile_{tile}_{state}_color": (tile, state, f"{label}: {title}")
+       for tile, label in DEVICE_TILE_COLORS.items() for state, title in (("on", "Ein"), ("off", "Aus"))},
+}
+_COLOR_LABELS = {
+    **{key: label for key, (label, _) in COLOR_FIELDS.items()},
+    **{key: label for key, (_, _, label) in _TILE_FIELDS.items()},
+}
+_HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
+
+
+def _normalize_color(value):
+    if isinstance(value, str) and _HEX_COLOR.fullmatch(value.strip()):
+        return value.strip().lower()
+    return ""
+
+
+def _contrast_ink(color):
+    rgb = [int(color[start:start + 2], 16) / 255 for start in (1, 3, 5)]
+    linear = [v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in rgb]
+    luminance = sum(v * weight for v, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+    return "#000000" if luminance > 0.179 else "#ffffff"
+
+
+def app_theme(preferences):
+    """Return CSS tokens and variables built exclusively from validated colors."""
+    roles, variables = [], []
+    for key in COLOR_FIELDS:
+        color = _normalize_color(preferences.get(key))
+        if color:
+            role = key.removesuffix("_color").replace("_", "-")
+            roles.append(role)
+            variables.extend((f"--app-{role}-color:{color}", f"--app-{role}-ink:{_contrast_ink(color)}"))
+    tiles = []
+    for key, (tile, state, _) in _TILE_FIELDS.items():
+        color = _normalize_color(preferences.get(key))
+        if color:
+            tiles.append({"id": tile, "state": state, "color": color, "ink": _contrast_ink(color)})
+    return {"roles": " ".join(roles), "variables": ";".join(variables), "tiles": tiles}
+
+
 def read_app_preferences(user):
     try:
         values = json.loads((user or {}).get("app_preferences") or "{}")
@@ -24,14 +93,27 @@ def read_app_preferences(user):
         values = {}
     if not isinstance(values, dict):
         values = {}
-    return {
+    preferences = {
         key: values[key] if isinstance(values.get(key), str) and values[key] in options else next(iter(options))
         for key, options in _OPTIONS.items()
     }
+    preferences.update({key: _normalize_color(values.get(key)) for key in _COLOR_LABELS})
+    if preferences["background"] == "custom" and not preferences["background_color"]:
+        preferences["background"] = "standard"
+    return preferences
 
 
-def validate_app_preferences(form):
+def validate_app_preferences(form, current=None):
     values = {key: form.get(key) for key in _OPTIONS}
     if any(value not in _OPTIONS[key] for key, value in values.items()):
         raise ValueError("Bitte wähle für jede Einstellung eine gültige Option.")
+    for key, label in _COLOR_LABELS.items():
+        raw = form.get(key, (current or {}).get(key, "")).strip()
+        color = _normalize_color(raw)
+        if raw and not color:
+            raise ValueError(f"{label}: Bitte gib eine Farbe wie #ff69b4 ein.")
+        if color:
+            values[key] = color
+    if values["background"] == "custom" and not values.get("background_color"):
+        raise ValueError("Bitte wähle eine eigene Hintergrundfarbe oder eine Vorlage.")
     return values

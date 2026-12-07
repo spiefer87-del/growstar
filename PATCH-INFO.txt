@@ -1,12 +1,16 @@
-Growstar 3.18.7 – GGS bleibt bei ausgeschalteter Grundlüftung versorgt
-Basis: GitHub main 8801636 (3.18.6), 07.12.2026
+Growstar 3.18.8 – Einzelne Farben für Hintergrund und Kacheln
+Basis: GitHub main 3e7af3e (3.18.7), 07.12.2026
 
-Im regulären Leerlauf ohne Abluftbedarf bleibt bei zugewiesenem Spider-Farmer-GGS-Gebläse
-und ausgeschalteter Grundlüftung das Relais eingeschaltet. Der GGS schaltet nur den
-Motorausgang ab. Bei Abluftbedarf wird die normale ENV-Regelleistung wieder gesetzt.
-Eine vorhandene GGS-Zuordnung und eine gültige Regelleistung müssen gespeichert sein.
-Ohne passende Zuordnung bleibt der bisherige Relaisbetrieb bestehen. Explizites AUS,
-fehlende Regel-Sensordaten und Schutzabschaltungen behalten ihre bisherige Funktion.
+Einstellungen → App & Dashboard → App-Einstellungen → Kachelfarben:
+- Hintergrund und die Grundfarben für Innenkacheln, Außenkacheln, Geräte Ein und Geräte Aus sind voneinander unabhängig.
+- Unter „Einzelne Umgebungskacheln“ lassen sich die Farben jeder Kachel überschreiben.
+- Unter „Einzelne Gerätekacheln“ lassen sich Ein und Aus pro Gerät getrennt überschreiben.
+- Farbe direkt wählen oder eine Hex-Farbe wie #ff69b4 eingeben. Die Vorschau
+  aktualisiert sich sofort. Mit ↺ wird nur das jeweilige Feld zurückgesetzt.
+- Ein leeres Einzel-Farbfeld übernimmt die passende Grundfarbe; eine leere
+  Grundfarbe übernimmt den Growstar-Standard. Speichern übernimmt die Auswahl je Konto.
+- Die Lüfterkachel zeigt bei bestätigtem Motorstopp 0 % und die normale Moduszeile
+  ohne zusätzlichen Text zur Stromversorgung. Die Lüfterregelung wird nicht geändert.
 
 Installation:
 1. Archiv ins lokale Growstar-Repository entpacken; die Ordnerstruktur beibehalten.
@@ -16,17 +20,11 @@ Installation:
 cd ~/growstar &&
 git pull --ff-only origin main &&
 python3 tests/regression/check_release_loader.py &&
-sudo systemctl restart growstar.service growstar-spiderfarmer.service &&
-sudo systemctl status growstar.service growstar-spiderfarmer.service --no-pager -l
+sudo systemctl restart growstar &&
+sudo systemctl status growstar --no-pager -l
 
 Dann die App neu laden. Keine neuen Pakete oder Datenbankänderungen nötig.
 
-Test in Zelt 1: Im Modus Umgebung und bei gültigen Werten ohne Regelbedarf die
-Grundlüftung deaktivieren und speichern. Der Lüftermotor soll stehen bleiben, das
-Relais eingeschaltet und der GGS samt Primärsensor online bleiben. Bei neuem
-Regelbedarf soll der Lüfter auf seine gespeicherte Regelleistung wechseln.
-
-Lokal geprüft: echter Regel- und Befehlsweg mit simuliertem GGS/Shelly, Wechsel
-Standby → Stopp → Regelung → Stopp ohne Relaiswechsel, Wiederholung nach einem
-Transportfehler, Sensorverlust, OFF, Safety und Shadow. Bestehende Standby-,
-Hysterese-, VPD-, Bridge- und Release-Tests erfolgreich. Kein Test an Live-Hardware.
+Lokal geprüft: getrennte Konten; gültige und ungültige Farben; Rücksetzen;
+Darstellung und Kontrast bei 320/360 px in Chromium; Ein, Aus und Safety;
+Lüfterkachel bei 0 %; Sollwertdialog und bestehender Motorstopp. Keine Live-Installation.

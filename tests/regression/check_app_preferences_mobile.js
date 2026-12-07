@@ -12,7 +12,7 @@ const {chromium} = require('playwright');
     try {
         const page = await browser.newPage({viewport: {width: 360, height: 800}});
         const errors = [], writes = [];
-        let both = false, conflict = false;
+        let both = false, conflict = false, themed = false, blowerStopped = false;
         const station = '/grow-control/tents/tent_2';
         page.on('pageerror', e => errors.push(e.message));
         await page.route('http://growstar.test/**', async route => {
@@ -20,7 +20,7 @@ const {chromium} = require('playwright');
             if (pathname.startsWith('/static/')) {
                 await route.fulfill({path: path.join(root, pathname.slice(1))});
             } else if (pathname === '/account/app' || pathname === station) {
-                const fixture = pathname === '/account/app' ? 'preferences.html' : both ? 'station-both.html' : 'station.html';
+                const fixture = pathname === '/account/app' ? 'preferences.html' : themed ? 'station-themed.html' : both ? 'station-both.html' : 'station.html';
                 await route.fulfill({path: path.join(fixtures, fixture)});
             } else if (pathname.endsWith('/quick-setpoints')) {
                 if (request.method() === 'POST') {
@@ -33,7 +33,14 @@ const {chromium} = require('playwright');
                     limits: {MIN_TEMP: 17, MAX_TEMP: 30, MIN_HUM: 35, MAX_HUM: 80}}});
             } else if (pathname.endsWith('/config')) await route.fulfill({json: {config: {}}});
             else if (pathname === '/api/tents') await route.fulfill({json: {tents: [{id: 'tent_2', name: 'Zelt 2'}]}});
-            else if (pathname.endsWith('/state')) await route.fulfill({json: {temp: 23, hum: 56}});
+            else if (pathname.endsWith('/state')) {
+                const on = {assigned: true, mode: 'ENV', physical_known: true, physical_on: true};
+                await route.fulfill({json: {temp: 23, hum: 56, devices: themed ? {
+                    light: on, heating: {...on, safety_blocked: true},
+                    vent: {...on, physical_on: false},
+                    fan: blowerStopped ? {...on, env_phase: 'controller_idle', controller_readback: {motor_stopped: true}} : on,
+                } : {}}});
+            }
             else await route.fulfill({status: 404});
         });
         await page.goto('http://growstar.test/account/app');
@@ -104,7 +111,44 @@ const {chromium} = require('playwright');
         await dialog.getByText('Profil inzwischen geändert.', {exact: true}).waitFor();
         assert.deepEqual(writes[1].payload, {values: {NIGHT_HUM_TOL: 2}, before: {NIGHT_HUM: 60, NIGHT_HUM_TOL: 3}, profile: 'Vegetation'});
         assert(await dialog.getByRole('button', {name: 'Speichern'}).isDisabled());
+        // A custom background and each group and card can be changed independently.
+        await page.goto('http://growstar.test/account/app');
+        await page.locator('#color-background_color').fill('#000000');
+        await page.locator('#color-device_on_color').fill('#ff69b4');
+        await page.locator('#color-device_off_color').fill('#000000');
+        const style = (selector, property) => page.locator(selector).evaluate((el, prop) => getComputedStyle(el)[prop], property);
+        assert.equal(await page.locator('#app-background').inputValue(), 'custom');
+        assert.equal(await style('body', 'backgroundColor'), 'rgb(0, 0, 0)');
+        assert.equal(await style('[data-preview-tile="device-on"]', 'backgroundColor'), 'rgb(255, 105, 180)');
+        assert.equal(await style('[data-preview-tile="device-on"]', 'color'), 'rgb(0, 0, 0)');
+        assert.equal(await style('[data-preview-tile="device-off"]', 'color'), 'rgb(255, 255, 255)');
+        await page.getByText('Einzelne Gerätekacheln', {exact: true}).click();
+        await page.locator('.app-color-device summary').getByText('Lüfter', {exact: true}).click();
+        await page.locator('#color-tile_fan_on_color').fill('#008b8b');
+        assert.equal(await style('[data-preview-tile="device-on"]', 'backgroundColor'), 'rgb(0, 139, 139)');
+        assert.equal(await page.locator('[data-preview-tile="device-on"] span').textContent(), 'Lüfter');
+        await page.getByRole('button', {name: 'Farbe zurücksetzen: Ein, Lüfter', exact: true}).click();
+        assert.equal(await style('[data-preview-tile="device-on"]', 'backgroundColor'), 'rgb(255, 105, 180)');
+        assert(await widthFits());
+
+        themed = true;
+        await page.goto(`http://growstar.test${station}`);
+        await page.waitForFunction(() => document.getElementById('light-state')?.textContent === 'EIN');
+        assert.equal(await style('#light-card', 'backgroundColor'), 'rgb(255, 105, 180)');
+        assert.equal(await style('#light-card h2', 'color'), 'rgb(0, 0, 0)');
+        assert.equal(await style('#vent-card', 'backgroundColor'), 'rgb(0, 0, 0)');
+        assert.equal(await style('#fan-card', 'backgroundColor'), 'rgb(0, 139, 139)');
+        assert.equal(await style('#temp-card', 'backgroundColor'), 'rgb(234, 230, 255)');
+        assert.equal(await style('#outside-temp-card', 'backgroundColor'), 'rgb(255, 205, 89)');
+        assert((await style('#heating-card', 'backgroundImage')).includes('linear-gradient'));
+        assert.equal(await page.locator('#heating-state').textContent(), 'SAFE AUS');
+        blowerStopped = true;
+        await page.waitForFunction(() => document.getElementById('fan-state')?.textContent === '0 %');
+        assert.equal(await style('#fan-card', 'backgroundColor'), 'rgb(10, 10, 10)');
+        assert.equal(await page.locator('#fan-mode').textContent(), 'Umgebung');
+        assert.equal(await page.locator('#fan-detail').textContent(), '');
+        assert(await widthFits());
         assert.deepEqual(errors, []);
-        console.log('✅ Mobil: Farbvorschau, Kachelaktionen, Dialog mit Diagrammlink, Abbrechen, Grenzen, Speichern und Konflikt geprüft');
+        console.log('✅ Mobil: einzelne Farben, Vorschau, Kontrast, Lüfterkachel, Kachelaktionen und Sollwertdialog geprüft');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

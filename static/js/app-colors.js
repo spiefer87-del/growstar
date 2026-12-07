@@ -1,0 +1,98 @@
+(() => {
+    const form = document.getElementById('app-pref-form');
+    if (!form) return;
+    const background = form.elements.background;
+    const fields = [...form.querySelectorAll('[data-color-field]')];
+    const previews = new Map([...form.querySelectorAll('[data-preview-tile]')].map(tile => [
+        tile.dataset.previewTile, {tile, text: tile.querySelector('span'), name: tile.querySelector('span').textContent},
+    ]));
+    const displayed = new Map();
+    const hex = /^#[0-9a-f]{6}$/i;
+    const baseColors = fields.filter(field => !field.dataset.colorScope);
+    const backgroundField = baseColors.find(field => field.dataset.colorPreview === 'background');
+    const saved = new Map(fields.map(field => [field, field.querySelector('[data-color-text]').value]));
+    const savedBackground = background.value;
+
+    function contrast(color) {
+        const rgb = [1, 3, 5].map(start => parseInt(color.slice(start, start + 2), 16) / 255);
+        const linear = rgb.map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+        return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722 > 0.179 ? '#000000' : '#ffffff';
+    }
+
+    function render() {
+        const roles = [];
+        document.body.dataset.appBackground = background.value;
+        for (const field of baseColors) {
+            const role = field.dataset.colorPreview;
+            const color = field.querySelector('[data-color-text]').value;
+            const valid = hex.test(color);
+            if (valid) roles.push(role);
+            if (valid) {
+                document.body.style.setProperty(`--app-${role}-color`, color);
+                document.body.style.setProperty(`--app-${role}-ink`, contrast(color));
+            } else {
+                document.body.style.removeProperty(`--app-${role}-color`);
+                document.body.style.removeProperty(`--app-${role}-ink`);
+            }
+        }
+        document.body.dataset.appColors = roles.join(' ');
+        for (const [role, preview] of previews) {
+            const field = displayed.get(role);
+            const color = field?.querySelector('[data-color-text]').value;
+            preview.tile.style.background = hex.test(color || '') ? color : '';
+            preview.tile.style.color = hex.test(color || '') ? contrast(color) : '';
+            preview.text.textContent = field?.dataset.colorScope || preview.name;
+        }
+    }
+
+    function activate(field) {
+        const role = field.dataset.colorPreview;
+        if (role === 'background') {
+            if (hex.test(field.querySelector('[data-color-text]').value)) background.value = 'custom';
+        } else if (field.dataset.colorScope) {
+            displayed.set(role, field);
+        } else {
+            displayed.delete(role);
+        }
+        render();
+    }
+
+    for (const field of fields) {
+        const picker = field.querySelector('[data-color-picker]');
+        const text = field.querySelector('[data-color-text]');
+        const syncPicker = () => { picker.value = hex.test(text.value) ? text.value : picker.dataset.colorFallback; };
+        picker.addEventListener('input', () => { text.value = picker.value; activate(field); });
+        text.addEventListener('input', () => { syncPicker(); activate(field); });
+        field.querySelector('[data-color-reset]').addEventListener('click', () => {
+            text.value = '';
+            syncPicker();
+            if (field === backgroundField) background.value = 'standard';
+            activate(field);
+        });
+    }
+    background.addEventListener('change', () => {
+        if (background.value === 'custom') {
+            const text = backgroundField.querySelector('[data-color-text]');
+            if (!hex.test(text.value)) text.value = backgroundField.querySelector('[data-color-picker]').value;
+        }
+        render();
+    });
+    form.addEventListener('invalid', event => {
+        // Make an invalid hex field reachable, even inside a closed section.
+        for (let parent = event.target.parentElement; parent && parent !== form; parent = parent.parentElement) {
+            if (parent.tagName === 'DETAILS') parent.open = true;
+        }
+    }, true);
+    window.addEventListener('pageshow', event => {
+        if (!event.persisted) return;
+        background.value = savedBackground;
+        for (const [field, value] of saved) {
+            field.querySelector('[data-color-text]').value = value;
+            const picker = field.querySelector('[data-color-picker]');
+            picker.value = picker.defaultValue;
+        }
+        displayed.clear();
+        render();
+    });
+    render();
+})();
