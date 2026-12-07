@@ -15,6 +15,7 @@ from core.controller_setpoints import (
 from core.controller_states import resolve_control_state
 from core.timer_schedule import validate_timer_windows
 from core.devices import (
+    effective_device_phase,
     DeviceHardwareRequiredError,
     get_device_env_config,
     get_device_label,
@@ -188,6 +189,8 @@ def _device_payload(runtime, device):
         "tent_id": runtime.tent_id,
         "device": device,
         "mode": mode,
+        "settings_phase": effective_device_phase(device, runtime),
+        "has_night_preset": device in (runtime.config.get("DEVICE_NIGHT_PRESETS") or {}),
         "params": params,
         "env_config": env,
         "profile_schedule": {

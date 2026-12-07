@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 
 from core.constants import SENSOR_TIMEOUT
-from core.devices import get_device_mode, get_device_params
+from core.devices import get_device_mode, get_device_params, get_device_env_config
 from core.timer_schedule import validate_timer_windows
 from core.hardware.actuator_health import get_endpoint_health
 from core.hardware_assignments import (
@@ -60,7 +60,7 @@ def _sensor_requirements(runtime, active_devices):
         if device == "light":
             continue
 
-        env_cfg = (cfg.get("DEVICE_ENV_CONFIG") or {}).get(device) or {}
+        env_cfg = get_device_env_config(device, runtime=runtime)
         if env_cfg.get("use_temp"):
             required.add("temperature")
         if env_cfg.get("use_hum"):

@@ -15,7 +15,7 @@ import time
 import core.context as ctx
 
 from core.constants import SENSOR_TIMEOUT
-from core.devices import DEVICE_MODES
+from core.devices import DEVICE_MODES, get_device_mode, get_device_params
 from core.hardware.actuator_health import actuator_poll_status, get_endpoint_health
 from core.hardware_assignments import DEVICE_HARDWARE, device_display_label
 from core.runtime import list_runtimes
@@ -187,11 +187,13 @@ def _config_health(rt):
             if isinstance(raw_mode, dict):
                 raw_mode = raw_mode.get("mode", "OFF")
             mode = str(raw_mode or "OFF").upper()
+            if device in (cfg.get("DEVICE_NIGHT_PRESETS") or {}):
+                mode = get_device_mode(device, runtime=rt)
             if mode not in DEVICE_MODES:
                 issues.append(f"{device}: ungültiger Modus {mode}")
             elif mode == "TIMER":
                 try:
-                    params = (cfg.get("DEVICE_PARAMS") or {}).get(device) or {}
+                    params = get_device_params(device, runtime=rt)
                     validate_timer_windows(params.get("timer_windows"), require_one=True)
                 except (AttributeError, ValueError):
                     issues.append(f"{device}: Zeitschaltuhr ohne gültige Zeitfenster")

@@ -21,6 +21,7 @@ from core.controller_states import (
     resolve_control_state,
 )
 from core.devices import (
+    get_device_env_config,
     get_device_mode,
     get_device_params,
 )
@@ -101,7 +102,7 @@ def evaluate_env_conditions(device, runtime=None):
     cfg = rt.config
     st = rt.state
 
-    env_cfg = cfg.get("DEVICE_ENV_CONFIG", {}).get(device, {})
+    env_cfg = get_device_env_config(device, runtime=rt)
     if not env_cfg:
         return False
 
@@ -462,7 +463,7 @@ def _env_inputs_ready(device, runtime=None):
     cfg = rt.config
     st = rt.state
 
-    env_cfg = cfg.get("DEVICE_ENV_CONFIG", {}).get(device, {})
+    env_cfg = get_device_env_config(device, runtime=rt)
     if not isinstance(env_cfg, dict):
         return False
 
@@ -517,7 +518,7 @@ def control_fan_env(runtime=None):
     st = rt.state
 
     params = get_device_params("fan", runtime=rt)
-    env_cfg = cfg.get("DEVICE_ENV_CONFIG", {}).get("fan", {})
+    env_cfg = get_device_env_config("fan", runtime=rt)
     if not isinstance(env_cfg, dict):
         env_cfg = {}
 

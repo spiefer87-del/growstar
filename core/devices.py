@@ -110,6 +110,9 @@ def get_device_label(device, runtime=None, *, config=None):
 def get_device_mode(device, runtime=None):
     validate_device_name(device)
     rt = resolve_runtime(runtime)
+    night = _night_entry(device, rt)
+    if night is not None:
+        return night.get("mode", "OFF")
     modes = rt.config.setdefault("DEVICE_MODES", {})
     value = modes.get(device, "OFF")
     if isinstance(value, dict):
@@ -120,6 +123,9 @@ def get_device_mode(device, runtime=None):
 def get_device_params(device, runtime=None):
     validate_device_name(device)
     rt = resolve_runtime(runtime)
+    night = _night_entry(device, rt)
+    if night is not None:
+        return night.setdefault("params", {})
     params = rt.config.setdefault("DEVICE_PARAMS", {})
     if device in params and isinstance(params[device], dict):
         return params[device]
@@ -134,12 +140,27 @@ def get_device_params(device, runtime=None):
 def get_device_env_config(device, runtime=None):
     validate_device_name(device)
     rt = resolve_runtime(runtime)
+    night = _night_entry(device, rt)
+    if night is not None:
+        return night.setdefault("env_config", {})
     env = rt.config.setdefault("DEVICE_ENV_CONFIG", {})
     current = env.setdefault(device, {})
     if not isinstance(current, dict):
         current = {}
         env[device] = current
     return current
+
+
+def _night_entry(device, runtime):
+    entry = (runtime.config.get("DEVICE_NIGHT_PRESETS") or {}).get(device)
+    if not isinstance(entry, dict):
+        return None
+    from core.profile import get_profile
+    return entry if get_profile(runtime=runtime) == "NACHT" else None
+
+
+def effective_device_phase(device, runtime):
+    return "night" if _night_entry(device, runtime) is not None else "day"
 
 
 def _normalize_mode(mode):
@@ -181,9 +202,16 @@ def update_device_config(device, data, runtime=None):
     rt = resolve_runtime(runtime)
     cfg = rt.config
     working = deepcopy(cfg)
+    night_active = _night_entry(device, rt) is not None
+    if data.get("settings_phase") not in (None, "night" if night_active else "day"):
+        raise ValueError("Tag/Nacht hat inzwischen gewechselt. Bitte Gerätewerte neu laden.")
     working.setdefault("DEVICE_MODES", {})
     working.setdefault("DEVICE_PARAMS", {})
     working.setdefault("DEVICE_ENV_CONFIG", {})
+    if night_active:
+        entry = working["DEVICE_NIGHT_PRESETS"][device]
+        for key, field in (("DEVICE_MODES", "mode"), ("DEVICE_PARAMS", "params"), ("DEVICE_ENV_CONFIG", "env_config")):
+            working[key][device] = deepcopy(entry.get(field, {} if field != "mode" else "OFF"))
 
     mode = data.get("mode")
     params = data.get("params")
@@ -235,6 +263,14 @@ def update_device_config(device, data, runtime=None):
             working["DEVICE_ENV_CONFIG"][device] = current
         current.update(deepcopy(env))
         changed.append("env_config")
+
+    if night_active:
+        for key, field in (("DEVICE_MODES", "mode"), ("DEVICE_PARAMS", "params"), ("DEVICE_ENV_CONFIG", "env_config")):
+            working["DEVICE_NIGHT_PRESETS"][device][field] = deepcopy(working[key].get(device))
+            if device in cfg.get(key, {}):
+                working[key][device] = deepcopy(cfg[key][device])
+            else:
+                working[key].pop(device, None)
 
     cfg.clear()
     cfg.update(working)

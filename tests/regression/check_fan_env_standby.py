@@ -106,6 +106,7 @@ def main():
         "env_standby besitzt keinen Legacy-Controller-Fallback",
     )
 
+    original_env = control.get_device_env_config
     original_resolve_runtime = control.resolve_runtime
     original_get_device_params = control.get_device_params
     original_apply_device_state = control.apply_device_state
@@ -113,6 +114,7 @@ def main():
     applied = []
 
     try:
+        control.get_device_env_config = lambda device, runtime=None: runtime.config["DEVICE_ENV_CONFIG"].get(device, {})
         control.resolve_runtime = lambda runtime=None: runtime
         control.get_device_params = (
             lambda device, runtime=None:
@@ -238,6 +240,7 @@ def main():
         )
 
     finally:
+        control.get_device_env_config = original_env
         control.resolve_runtime = original_resolve_runtime
         control.get_device_params = original_get_device_params
         control.apply_device_state = original_apply_device_state

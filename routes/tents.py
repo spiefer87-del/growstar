@@ -6,7 +6,7 @@ from core.capability_routing import controller_assignment_for_config
 from core.config_update import apply_config_patch, config_snapshot
 from core.controller_setpoints import stored_controller_setpoints
 from core.controller_states import resolve_control_state
-from core.devices import DEVICE_NAMES, get_device_mode
+from core.devices import DEVICE_NAMES, get_device_mode, get_device_params
 from core.hardware.actuator_health import get_endpoint_health
 from core.helpers import calculate_target_vpd
 from core.hardware_assignments import (
@@ -42,6 +42,8 @@ from core.sensor_sources import get_sensor_source
 _DEVICE_NAMES = DEVICE_NAMES
 
 _STATION_CONFIG_FORBIDDEN_KEYS = {
+    "DEVICE_NIGHT_PRESETS",
+    "DEVICE_PRESETS",
     "SENSOR_ASSIGNMENTS",
     "TEMP_OFFSET",
     "HUM_OFFSET",
@@ -211,7 +213,7 @@ def _controller_readback(runtime, device):
     # ausgegeben werden. Für die Dashboard-Anzeige verwenden wir bei fan
     # stattdessen den stationsbezogen persistierten Controller-Setpoint.
     if device_id == "fan":
-        params = (runtime.config.get("DEVICE_PARAMS") or {}).get(device) or {}
+        params = get_device_params(device, runtime=runtime)
 
         # Prefer the exact controller values that the live runtime has already
         # applied successfully. This is the closest available truth because
@@ -456,6 +458,8 @@ def _config_payload(runtime):
 
 def _profiles_payload(runtime):
     sun = _light_sun_availability(runtime)
+    from core.devices import get_device_label, get_device_icon
+    from routes.device import _controller_context
 
     return {
         "success": True,
@@ -463,7 +467,14 @@ def _profiles_payload(runtime):
         "active_profile": get_active_profile(runtime=runtime),
         "profiles": profile_catalog(),
         "current_settings": profile_settings_from_config(runtime.config),
-        "profile_setting_keys": list(PROFILE_SETTING_KEYS),
+        "profile_setting_keys": list(PROFILE_SETTING_KEYS) + ["DEVICE_PRESETS"],
+        "device_options": [
+            {"id": device, "label": get_device_label(device, runtime=runtime),
+             "icon": get_device_icon(device),
+             "configured": bool(device_assignment(runtime.tent_id, device).get("configured")),
+             "schema": _controller_context(runtime, device)["schema"]}
+            for device in DEVICE_NAMES
+        ],
         "catalog_scope": "controller",
         "current_settings_scope": "station",
         "light_sun_available": bool(sun["available"]),

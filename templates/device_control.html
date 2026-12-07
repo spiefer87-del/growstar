@@ -80,6 +80,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     </div>
 
     <div id="device-config-card" class="card device-config-card">
+        <p id="device-phase-note" class="hint"></p>
         <div class="row">
             <label for="mode">Modus</label>
             <select id="mode">
@@ -333,6 +334,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
     let hardwareConfigured = false;
     let formInitialized = false;
+    let settingsPhase = "day";
     let formDirty = false;
     let refreshInFlight = false;
     let saveInProgress = false;
@@ -831,6 +833,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
     }
 
     function applyDeviceForm(data) {
+        settingsPhase = data.settings_phase || "day";
+        document.getElementById("device-phase-note").textContent = settingsPhase === "night"
+            ? "Du bearbeitest die aktiven Nachtwerte dieser Station. Profilvorlagen werden dadurch nicht geändert."
+            : data.has_night_preset ? "Du bearbeitest die Tagwerte. Für nachts sind eigene Werte hinterlegt."
+            : "Diese Gerätewerte gelten für Tag und Nacht, sofern die Betriebsart keine Zeitfenster vorgibt.";
         const params = data.params || {};
         document.getElementById("predictive-heating").checked = params.predictive_heating === true;
         const env = data.env_config || {};
@@ -1019,6 +1026,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
                 : {};
 
         const payload = {
+            settings_phase: settingsPhase,
             mode: mode.value,
             params: {
                 ...(timerSchedule === null ? {} : {timer_windows: timerSchedule}),

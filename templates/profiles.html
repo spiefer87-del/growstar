@@ -484,6 +484,11 @@ button:disabled{opacity:.48;cursor:not-allowed}
         </div>
     </div>
 
+    <div class="card" data-profile-accordion data-profile-panel="shared" data-accordion-title="🔌 Geräte · Tag und Nacht">
+        <h2>🔌 Geräte · Tag und Nacht</h2>
+        <p>Wähle die Geräte, deren Betriebsart und Leistung dieses Profil übernehmen soll. Nicht ausgewählte Geräte behalten ihre Einstellungen. Speichern ändert nur den Entwurf; Aktivieren übernimmt die Werte in die gewählte Station.</p>
+        <div id="profile-device-editor" class="profile-devices"></div>
+    </div>
     <div class="card actions">
         <div class="action-row">
             <button id="save-profile-button" type="button" class="save-button" onclick="saveProfile()" disabled>
@@ -510,6 +515,8 @@ button:disabled{opacity:.48;cursor:not-allowed}
     </section>
 </div>
 
+<link rel="stylesheet" href="{{ url_for('static', filename='css/profile-devices.css') }}">
+<script src="{{ url_for('static', filename='profile-device-editor.js') }}"></script>
 <script>
 const TENT_ID = {{ tent_id|tojson }};
 const TENT_NAME = {{ tent_name|tojson }};
@@ -974,6 +981,7 @@ function fillEditor(profile,{markDirty=false}={}){
     if(!profile) return;
 
     profile = withVpdPhaseCompatibility(profile);
+    GrowstarDeviceEditor.load(profile.DEVICE_PRESETS || {});
 
     NUMBER_IDS.forEach(id=>{
         if(profile[id] !== undefined) el(id).value = profile[id];
@@ -1117,6 +1125,7 @@ function collectProfile(){
         result[id] = value;
     });
 
+    result.DEVICE_PRESETS = GrowstarDeviceEditor.collect();
     result.DAY_START_MIN = timeToMin(el("DAY_START_TIME").value);
     result.NIGHT_START_MIN = timeToMin(el("NIGHT_START_TIME").value);
     result.RAMP_ENABLED = el("RAMP_ENABLED").checked ? 1 : 0;
@@ -1135,6 +1144,7 @@ function collectProfile(){
 
 function setRequestInFlight(value){
     requestInFlight = !!value;
+    GrowstarDeviceEditor.setBusy(requestInFlight || !selectedProfile);
     document.querySelectorAll("input,select,.num-control button").forEach(control=>{
         control.disabled = requestInFlight || !selectedProfile;
     });
@@ -1257,6 +1267,7 @@ async function loadProfiles(){
             return;
         }
 
+        GrowstarDeviceEditor.configure(payload.device_options, payload.current_settings?.DEVICE_PRESETS);
         catalog = payload.profiles || {};
         activeProfile = payload.active_profile || null;
         lightSunAvailable = !!payload.light_sun_available;
@@ -1308,6 +1319,7 @@ window.addEventListener("beforeunload",event=>{
     event.returnValue = "";
 });
 
+GrowstarDeviceEditor.init(el("profile-device-editor"),()=>setDirty(true));
 setupProfileAccordions();
 selectProfileSection("classic");
 loadProfileTentSwitcher();

@@ -190,7 +190,7 @@ def main():
 
             snapshot = profile.profile_settings_from_config(runtime.config)
             require(
-                set(snapshot) == set(profile.PROFILE_SETTING_KEYS)
+                set(snapshot) == set(profile.PROFILE_SETTING_KEYS) | {"DEVICE_PRESETS"}
                 and snapshot["DAY_TEMP"] == 25.4
                 and snapshot["RAMP_DURATION_MIN"] == 45
                 and snapshot["LIGHT_SUN_ENABLED"] == 1

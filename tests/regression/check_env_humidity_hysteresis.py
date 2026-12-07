@@ -42,7 +42,8 @@ def main():
         power=bool(state.get("power"))
         if runtime.control_enabled:setattr(runtime.state,f"{device}_on",power)
         else:runtime.shadow_outputs[device]=power
-    with patch.object(control,"resolve_runtime",side_effect=lambda runtime=None:runtime),\
+    with patch.object(control,"resolve_runtime",side_effect=lambda runtime=None:runtime), \
+         patch.object(control,"get_device_env_config",side_effect=lambda d,runtime=None:runtime.config["DEVICE_ENV_CONFIG"].get(d,{})),\
          patch.object(control,"get_device_mode",side_effect=lambda device,runtime=None:runtime.config["DEVICE_MODES"][device]),\
          patch.object(control,"get_device_params",side_effect=lambda device,runtime=None:runtime.config["DEVICE_PARAMS"][device]),\
          patch.object(control,"apply_device_state",side_effect=apply),\

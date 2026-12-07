@@ -15,6 +15,7 @@ from core.config import (
     migrate_vpd_phase_config,
 )
 from core.runtime import resolve_runtime
+from core.device_profiles import PROFILE_KEY, normalize_presets, capture_presets, apply_presets, validate_activation
 from core.tents import DEFAULT_TENT_ID
 from core.helpers import (
     calculate_vpd,
@@ -233,6 +234,7 @@ def normalize_profile_settings(data):
     # die später ergänzten Sonnen-/VPD-Felder senden. Die fehlenden VPD-Werte
     # werden aus genau diesem Profil abgeleitet, nicht aus einem fremden Preset.
     data = deepcopy(data)
+    device_presets = normalize_presets(data.pop(PROFILE_KEY, {}))
     data.pop("DST_KEEP_NIGHT_DURATION", None)  # Legacy clients: station setting wins.
     compatibility = _profile_compatibility_values(data)
     migrate_vpd_phase_config(data, remove_legacy=True)
@@ -392,6 +394,7 @@ def normalize_profile_settings(data):
     validation_cfg.update(result)
     validate_vpd_config(validation_cfg)
 
+    result[PROFILE_KEY] = device_presets
     return result
 
 
@@ -494,10 +497,12 @@ def profile_settings_from_config(config):
     source = deepcopy(config)
     migrate_vpd_phase_config(source, remove_legacy=True)
 
-    return {
+    result = {
         key: deepcopy(source.get(key, DEFAULT_CONFIG[key]))
         for key in PROFILE_SETTING_KEYS
     }
+    result[PROFILE_KEY] = capture_presets(config)
+    return result
 
 
 def update_profile(name, data):
@@ -510,6 +515,9 @@ def update_profile(name, data):
         if profile_name not in profiles:
             raise KeyError(profile_name)
 
+        if isinstance(data, dict) and PROFILE_KEY not in data:
+            data = deepcopy(data)
+            data[PROFILE_KEY] = deepcopy(profiles[profile_name].get(PROFILE_KEY, {}))
         normalized = normalize_profile_settings(data)
         working = deepcopy(PROFILES)
         working["profiles"][profile_name] = normalized
@@ -543,6 +551,13 @@ def apply_profile(name, runtime=None):
             return False
 
         profile = deepcopy(PROFILES["profiles"][name])
+        try:
+            device_presets = normalize_presets(profile.pop(PROFILE_KEY, {}))
+            validate_activation(rt, device_presets)
+            device_candidate = deepcopy(cfg)
+            apply_presets(device_candidate, device_presets)
+        except (TypeError, ValueError, KeyError) as exc:
+            raise ProfileActivationError("profile_devices_invalid", str(exc)) from exc
 
         try:
             light_sun_enabled = _finite_number(profile, "LIGHT_SUN_ENABLED")
@@ -605,6 +620,12 @@ def apply_profile(name, runtime=None):
 
     for legacy_key in VPD_LEGACY_SHARED_KEYS:
         cfg.pop(legacy_key, None)
+
+    # Only the selected portable actuator entries change; assignments stay put.
+    if device_presets:
+        for key in ("DEVICE_MODES", "DEVICE_PARAMS", "DEVICE_ENV_CONFIG", "DEVICE_NIGHT_PRESETS"):
+            cfg[key] = deepcopy(device_candidate.get(key, {}))
+        st.live_state.pop("fan_env_phase", None)
 
     # Time policy belongs to the station, including for legacy in-memory presets.
     for key, value in profile.items():

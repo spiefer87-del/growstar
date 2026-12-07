@@ -15,7 +15,7 @@ from copy import deepcopy
 import time
 
 from core.constants import SENSOR_TIMEOUT
-from core.devices import DEVICE_NAMES, get_device_mode
+from core.devices import DEVICE_NAMES, get_device_mode, get_device_env_config
 from core.hardware.actuator_health import get_endpoint_health
 from core.hardware_assignments import DEVICE_HARDWARE
 from core.runtime import resolve_runtime
@@ -108,10 +108,7 @@ def _device_dependencies(runtime, device, mode):
     if device == "light":
         return set()
 
-    env_root = runtime.config.get("DEVICE_ENV_CONFIG") or {}
-    env = env_root.get(device) if isinstance(env_root, dict) else {}
-    if not isinstance(env, dict):
-        raise ValueError("DEVICE_ENV_CONFIG ist kein Objekt")
+    env = get_device_env_config(device, runtime=runtime)
     required = set()
     if bool(env.get("use_temp")):
         required.add("temperature")

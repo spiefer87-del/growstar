@@ -51,6 +51,7 @@ def step(rt, hum):
 
 def main():
     with patch.object(control,"resolve_runtime",side_effect=lambda runtime=None:runtime), \
+         patch.object(control,"get_device_env_config",side_effect=lambda d,runtime=None:runtime.config["DEVICE_ENV_CONFIG"].get(d,{})), \
          patch.object(control,"get_device_mode",side_effect=lambda d,runtime=None:runtime.config["DEVICE_MODES"][d]), \
          patch.object(control,"get_device_params",side_effect=lambda d,runtime=None:runtime.config["DEVICE_PARAMS"][d]), \
          patch.object(control,"vpd_manages_device",return_value=False), \
