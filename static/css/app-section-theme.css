@@ -1,0 +1,95 @@
+body[data-app-colors] {
+    --app-panel-foreground: var(--app-system-text-color, var(--app-settings-panel-ink, #e5e7eb));
+    --app-inset-color: var(--app-settings-input-color, var(--app-settings-panel-color));
+    --app-inset-foreground: var(--app-system-text-color, var(--app-settings-input-ink, var(--app-panel-foreground)));
+}
+
+body[data-app-colors~="menu"] .growstar-nav-drawer {
+    --app-menu-accent: color-mix(in srgb, var(--app-button-color, var(--app-menu-color)) 65%, var(--growstar-shell-text));
+    --app-menu-highlight: color-mix(in srgb, var(--app-menu-color) 83%, var(--app-menu-accent));
+}
+body[data-app-colors~="menu"] .growstar-nav-drawer :is(.growstar-nav-group-row.active, .growstar-nav-icon,
+    .growstar-nav-item.active, .growstar-nav-submenu a.active) {
+    background: var(--app-menu-highlight);
+    border-color: color-mix(in srgb, var(--app-menu-accent) 42%, transparent);
+    color: var(--growstar-shell-text);
+}
+body[data-app-colors~="menu"] .growstar-nav-drawer :is(.growstar-nav-group-row.active, .growstar-nav-item.active)::before {
+    background: var(--app-menu-accent);
+    box-shadow: none;
+}
+body[data-app-colors~="menu"] .growstar-nav-drawer .growstar-nav-submenu {
+    border-color: color-mix(in srgb, var(--app-menu-accent) 28%, transparent);
+}
+
+body[data-app-colors~="settings-panel"] :is(
+    .environment-history-page :is(.metric-tabs, .summary-card, .chart-card, .live-panel, .compare-picker, .range-dialog),
+    .vc-page :is(.vc-tabs, .vc-value, .vc-chart-card),
+    .gd-shell .gd-station, .diagram-wrap :is(.chart-card, .toolbar), .hm-shell .hm-card,
+    .profile-settings-page :is(.card, .help-dialog), .climate-settings-page .card
+) {
+    background: var(--app-settings-panel-color);
+    color: var(--app-panel-foreground);
+    --text: var(--app-panel-foreground);
+    --muted: var(--app-panel-foreground);
+    --ed-text: var(--app-panel-foreground);
+    --ed-muted: var(--app-panel-foreground);
+}
+body[data-app-colors~="settings-panel"] :is(
+    .profile-settings-page :is(.card h2, .accordion-title),
+    .climate-settings-page :is(.card h2, .accordion-title),
+    .vc-chart-card :is(.vc-legend span, .vc-detail), .hm-card .hm-action
+) { color: var(--app-panel-foreground); }
+body[data-app-colors~="settings-panel"] .diagram-wrap .chart-svg text { fill: var(--app-panel-foreground); }
+body[data-app-colors~="settings-panel"] .diagram-wrap .chart-svg line {
+    stroke: color-mix(in srgb, var(--app-panel-foreground) 25%, transparent);
+}
+
+body:is([data-app-colors~="settings-input"], [data-app-colors~="settings-panel"]) :is(
+    .environment-history-page :is(.history-loading, .range-fields input, .pill:not(.active, [aria-pressed="true"])),
+    .vc-page .vc-ranges button:not([aria-pressed="true"]), .gd-shell .gd-metric, .diagram-wrap .note,
+    .profile-settings-page :is(.status-item, .profile-mode-tabs, .compact-input, .mode-select, .vpd-phase,
+        .preview, .profile-devices details, .profile-devices input:not([type="checkbox"]), .profile-devices select),
+    .climate-settings-page :is(.compact-input, .levels .level, .preview, .settings-mode-tabs)
+) {
+    background: var(--app-inset-color);
+    color: var(--app-inset-foreground);
+    --text: var(--app-inset-foreground);
+    --muted: var(--app-inset-foreground);
+}
+body:is([data-app-colors~="settings-input"], [data-app-colors~="settings-panel"])
+    .profile-settings-page .profile-devices :is(summary span, p) { color: var(--app-inset-foreground); }
+body[data-app-colors~="settings-panel"] :is(
+    .profile-settings-page :is(.warning, .lighting-duration), .climate-settings-page :is(.warning, .lighting-duration)
+) { background: #422b16; }
+
+body[data-app-colors~="button"] :is(
+    .environment-history-page :is(.back, .station-select, .pill:is(.active, [aria-pressed="true"], [type="submit"]), .metric-tab.active),
+    .vc-page :is(.vc-tools select, .vc-tools button[aria-pressed="true"], .vc-back, .vc-link, .vc-tabs a[aria-current="page"]),
+    .gd-shell :is(.gd-back, .gd-admin),
+    .diagram-wrap :is(.back, .link, .range-btn), .diagram-wrap .range-btn.active,
+    .profile-settings-page :is(.profile-station-switch select, .activate-button, .copy-button, .save-button,
+        .discard-button, .info-trigger, .profile-controller-link a, .profile-mode-tab.active, .num-control button,
+        .profile-devices button),
+    .climate-settings-page :is(.settings-station-switch, .settings-mode-tab.active, .save-button,
+        .discard-button, .num-control button)
+) {
+    background: var(--app-button-color);
+    color: var(--app-button-ink);
+    border-color: color-mix(in srgb, currentColor 32%, transparent);
+    box-shadow: none;
+}
+body[data-app-colors~="button"] :is(
+    .environment-history-page :is(.metric-tab.active, .pill.active, .pill[aria-pressed="true"]),
+    .vc-page :is(.vc-tools button[aria-pressed="true"], .vc-tabs a[aria-current="page"]),
+    .diagram-wrap .range-btn.active, .profile-settings-page .profile-mode-tab.active,
+    .climate-settings-page .settings-mode-tab.active
+) { box-shadow: inset 0 0 0 1px currentColor; }
+body[data-app-colors~="button"] .profile-settings-page .profile-btn {
+    background: color-mix(in srgb, var(--app-button-color) 87%, rgb(var(--profile-rgb)));
+    color: var(--app-button-ink);
+}
+body[data-app-colors~="button"] .profile-settings-page .profile-btn.editing {
+    border-color: currentColor;
+    box-shadow: inset 0 0 0 1px currentColor;
+}

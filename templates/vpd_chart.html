@@ -3,6 +3,7 @@
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/chart-sources.css') }}?v=3.18.3">
 <script src="{{ url_for('static', filename='js/chart-sources.js') }}?v=3.18.3"></script>
+<script src="{{ url_for('static', filename='js/chart-theme.js') }}?v=3.18.15"></script>
 <style>
 *{box-sizing:border-box}:root{--bg:#0f172a;--panel:#1e293b;--muted:#94a3b8;--text:#e5e7eb;--line:rgba(148,163,184,.22)}
 body{margin:0;background:radial-gradient(circle at top left,rgba(34,197,94,.08),transparent 30rem),var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif}
@@ -53,6 +54,7 @@ body{margin:0;background:radial-gradient(circle at top left,rgba(34,197,94,.08),
 (() => {
   const TENT_ID={{ tent_id|tojson }};
   const canvas=document.getElementById('vc-canvas'), ctx=canvas.getContext('2d');
+  const chartTheme=GrowstarChartTheme.read();
   const detail=document.getElementById('vc-detail');
   const number=value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))?Number(value):null;
   const fmt=(value,d=1)=>number(value)===null?'--':number(value).toFixed(d).replace('.',',');
@@ -86,7 +88,7 @@ body{margin:0;background:radial-gradient(circle at top left,rgba(34,197,94,.08),
     const dpr=Math.min(window.devicePixelRatio||1,2);
     canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    ctx.fillStyle='#0b1626';ctx.fillRect(0,0,width,height);
+    ctx.fillStyle=chartTheme.canvas||'#0b1626';ctx.fillRect(0,0,width,height);
     const bounds={left:Math.max(49,width<450?49:64),right:width-16,top:19,bottom:height-43};
     const temps=[15,35],hums=[20,90];
     const samples=[...historyRows.map(r=>[number(r.temp),number(r.hum)]),
@@ -130,7 +132,7 @@ body{margin:0;background:radial-gradient(circle at top left,rgba(34,197,94,.08),
       const px=x(item.hum),py=y(item.temp);ctx.beginPath();ctx.arc(px,py,8,0,Math.PI*2);ctx.fillStyle=item.color;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
       points.push({px,py,temp:item.temp,hum:item.hum,ts:Date.now()/1000,label:item.label});
     }
-    ctx.restore();ctx.fillStyle='#cbd5e1';ctx.font='11px system-ui';ctx.textAlign='right';
+    ctx.restore();ctx.fillStyle=chartTheme.canvasInk||'#cbd5e1';ctx.font='11px system-ui';ctx.textAlign='right';
     for(let temp=Math.ceil(tMin/5)*5;temp<=tMax;temp+=5)ctx.fillText(`${temp}°`,bounds.left-7,y(temp)+4);
     ctx.textAlign='center';for(let hum=Math.ceil(hMin/10)*10;hum<=hMax;hum+=10)ctx.fillText(`${hum}%`,x(hum),bounds.bottom+17);
     ctx.font='12px system-ui';ctx.fillText('Luftfeuchtigkeit', (bounds.left+bounds.right)/2,height-7);

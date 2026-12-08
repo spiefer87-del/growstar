@@ -12,8 +12,7 @@ def main():
     page=(ROOT/"templates/environment_history.html").read_text(encoding="utf-8")
     ppfd=(ROOT/"tests/regression/check_spiderfarmer_ppfd_dashboard.py").read_text(encoding="utf-8")
 
-    req('const unit=currentRange==="1h"?"minute"' in page, "1h benutzt Time-Scale mit Minuten")
-    req('type:"linear"' not in page, "Kein Scale-Typ-Wechsel auf linear")
+    req('type:"time"' in page and 'type:"linear"' not in page, "Zeitskala ohne Wechsel auf linear")
     req('console.error("History API:"' in page, "API-Fehler werden separat diagnostiziert")
     req('console.error("Chart render:"' in page, "Chart-Fehler werden separat diagnostiziert")
     req('Für diesen Zeitraum sind noch keine Messwerte gespeichert.' in page, "Leere Historie wird korrekt unterschieden")

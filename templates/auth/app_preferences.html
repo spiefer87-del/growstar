@@ -38,6 +38,7 @@
         {% if design %}
         <fieldset>
             <legend>Hintergrund und Flächen</legend>
+            <p>Flächen und Buttons verwenden diese Farben auch in Diagrammen und Profilen.</p>
             <label for="app-background">Hintergrundfarbe</label>
             <select id="app-background" name="background">
                 {% for key, label in backgrounds.items() %}
@@ -111,6 +112,16 @@
                 {% endfor %}
             </details>
         </fieldset>
+        <details class="app-color-details">
+            <summary>Diagrammfarben</summary>
+            <p>Farben für den Umgebungsverlauf. Leere Felder folgen dem App-Design.</p>
+            <div class="app-color-grid">
+                {% for key in ('chart_line_color', 'chart_secondary_color', 'chart_target_color') %}
+                {% set label, fallback = color_fields[key] %}
+                {{ color_input(key, label, fallback, key.removesuffix('_color').replace('_', '-')) }}
+                {% endfor %}
+            </div>
+        </details>
         {% else %}
         <fieldset>
             <legend>Kachelaktionen im Stationsdashboard</legend>

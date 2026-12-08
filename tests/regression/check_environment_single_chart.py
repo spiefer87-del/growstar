@@ -21,8 +21,11 @@ def main():
     require('yAxisID:`y_${group}`' in block and 'group:`temp`' not in block and
             'const groups=[...new Set(keys.map(key=>COMPARE_SERIES[key].group))]' in block,
             "Temperaturkurven teilen eine Achse und andere Einheiten behalten ihren Maßstab")
+    scale = chart.split('function compareScale(', 1)[1].split('function liveScale(', 1)[0]
     require('const visible=groups.slice(0,2)' in block and
-            'display:shown' in block and 'genaue Werte beim Antippen' in block,
+            'compareScale(group,visible)' in block and
+            'shown=visible.includes(group)' in scale and 'display:shown' in scale and
+            'genaue Werte beim Antippen' in block,
             "Auf schmalen Bildschirmen bleiben höchstens zwei Achsen sichtbar")
     require('.page.wide{width:min(1450px,100%)}' in chart and
             '.compare-canvas{position:relative;height:min(68vh,680px);min-height:470px}' in chart and

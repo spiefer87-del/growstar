@@ -14,7 +14,22 @@ const {chromium} = require('playwright');
         const errors = [], writes = [], designWrites = [];
         let both = false, conflict = false, themed = false, design = false, blowerStopped = false;
         const station = '/grow-control/tents/tent_2';
+        const sectionFixtures = {
+            [`${station}/temperature`]: 'chart-design.html',
+            [`${station}/profiles`]: 'profiles-design.html',
+            [`${station}/vpd-chart`]: 'vpd-chart-design.html',
+            '/energie/diagramme': 'energy-chart-design.html',
+        };
         page.on('pageerror', e => errors.push(e.message));
+        await page.route('https://cdn.jsdelivr.net/npm/**', route => route.fulfill({
+            contentType: 'application/javascript',
+            body: route.request().url().endsWith('/chart.js') ? `
+                window.Chart = class {
+                    constructor(canvas, config) { this.data = config.data; this.options = config.options; window.testChart = this; }
+                    update() {} destroy() {} setActiveElements() {}
+                };
+            ` : '',
+        }));
         await page.route('http://growstar.test/**', async route => {
             const request = route.request(), pathname = new URL(request.url()).pathname;
             if (pathname.startsWith('/static/')) {
@@ -39,6 +54,8 @@ const {chromium} = require('playwright');
             } else if (pathname === station) {
                 const fixture = design ? 'station-design.html' : themed ? 'station-themed.html' : both ? 'station-both.html' : 'station.html';
                 await route.fulfill({path: path.join(fixtures, fixture)});
+            } else if (sectionFixtures[pathname]) {
+                await route.fulfill({path: path.join(fixtures, sectionFixtures[pathname])});
             } else if (pathname === '/grow-control') {
                 await route.fulfill({path: path.join(fixtures, 'overview-themed.html')});
             } else if (pathname === '/admin/roles') {
@@ -52,6 +69,13 @@ const {chromium} = require('playwright');
                         DAY_TEMP_TOL: 1, NIGHT_TEMP_TOL: 0, DAY_HUM_TOL: 5, NIGHT_HUM_TOL: 3},
                     tolerance_limits: {temp: [0, 10], hum: [0, 30]},
                     limits: {MIN_TEMP: 17, MAX_TEMP: 30, MIN_HUM: 35, MAX_HUM: 80}}});
+            } else if (pathname === '/api/energy/history') {
+                await route.fulfill({json: {label: 'Heute', series: [{name: 'Zelt 2', controller: false,
+                    points: [{ts: 1000, power: 20}, {ts: 1100, power: 22}]}]}});
+            } else if (pathname.endsWith('/history')) {
+                await route.fulfill({json: [{ts: Date.now() / 1000, temp: 23, hum: 56, target: 22}]});
+            } else if (pathname.endsWith('/profiles')) {
+                await route.fulfill({json: {success: true, active_profile: 'Vegetation', profiles: {Vegetation: {}}}});
             } else if (pathname.endsWith('/config')) await route.fulfill({json: {config: {}}});
             else if (pathname === '/api/tents') await route.fulfill({json: {tents: [{id: 'tent_2', name: 'Zelt 2', runtime_loaded: true, control_enabled: true}]}});
             else if (pathname.endsWith('/state')) {
@@ -303,7 +327,48 @@ const {chromium} = require('playwright');
         assert.equal(await style('[data-preview-tile="outside"]', 'backgroundColor'), 'rgb(198, 167, 119)');
         assert.equal(await style('[data-preview-tile="outside"]', 'color'), 'rgb(0, 0, 0)');
         assert(await widthFits());
+
+        await page.getByRole('button', {name: 'Growstar Navigation öffnen'}).click();
+        const activeMenu = '#growstar-settings-submenu a.active';
+        assert.match(await style(activeMenu, 'backgroundColor'), /color\(srgb/);
+        assert.match(await style('.growstar-nav-group-row.active .growstar-nav-icon', 'backgroundColor'), /color\(srgb/);
+
+        await page.goto(`http://growstar.test${station}/temperature`);
+        await page.waitForFunction(() => window.testChart?.data.datasets.length === 2);
+        assert.equal(await style('#history-card', 'backgroundColor'), 'rgb(240, 234, 214)');
+        assert.equal(await style('.summary-card.current', 'backgroundColor'), 'rgb(240, 234, 214)');
+        assert.equal(await style('.metric-tabs', 'backgroundColor'), 'rgb(240, 234, 214)');
+        assert.equal(await style('.pill[data-range="24h"]', 'backgroundColor'), 'rgb(210, 240, 248)');
+        assert.equal(await style('.pill[data-range="6h"]', 'backgroundColor'), 'rgb(230, 204, 255)');
+        assert.deepEqual(await page.evaluate(() => window.testChart.data.datasets.map(item => item.borderColor)),
+            ['#8b315a', '#685013']);
+        await page.locator('#toggle-secondary').click();
+        await page.waitForFunction(() => window.testChart.data.datasets.length === 3);
+        assert.equal(await page.evaluate(() => window.testChart.data.datasets[2].borderColor), '#1c5a80');
+        assert(await widthFits());
+
+        await page.goto(`http://growstar.test${station}/profiles`);
+        assert.equal(await style('#profile-selection-card', 'backgroundColor'), 'rgb(240, 234, 214)');
+        assert.equal(await style('.status-item:first-child', 'backgroundColor'), 'rgb(230, 204, 255)');
+        assert.equal(await style('.profile-station-switch select', 'backgroundColor'), 'rgb(210, 240, 248)');
+        assert.equal(await style('.profile-selection-actions .activate-button', 'backgroundColor'), 'rgb(210, 240, 248)');
+        assert(await widthFits());
+
+        await page.goto(`http://growstar.test${station}/vpd-chart`);
+        assert.equal(await style('.vc-chart-card', 'backgroundColor'), 'rgb(240, 234, 214)');
+        await page.waitForFunction(() => document.getElementById('vc-detail').textContent.includes('gespeicherte Innenpunkte'));
+        const corner = await page.locator('#vc-canvas').evaluate(canvas =>
+            [...canvas.getContext('2d').getImageData(1, 1, 1, 1).data]);
+        assert.deepEqual(corner, [230, 204, 255, 255]);
+        assert(await widthFits());
+
+        await page.goto('http://growstar.test/energie/diagramme');
+        await page.locator('#stationChart polyline').waitFor();
+        assert.equal(await style('.chart-card:first-child', 'backgroundColor'), 'rgb(240, 234, 214)');
+        assert.equal(await style('#stationChart .chart-svg text:first-of-type', 'fill'), 'rgb(253, 230, 138)');
+        assert.notEqual(await page.locator('#stationChart polyline').getAttribute('stroke'), '#38bdf8');
+        assert(await widthFits());
         assert.deepEqual(errors, []);
-        console.log('✅ Mobil: Farbgruppen, Vorlagen, eigenes Design, Standard-Reset und Stationsdashboard geprüft');
+        console.log('✅ Mobil: Vorlagen, Menümarkierungen, Diagramme, Profile und Standard-Reset geprüft');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

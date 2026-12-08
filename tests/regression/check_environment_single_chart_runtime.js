@@ -40,6 +40,11 @@ const intervals = new Map(), timeouts = new Map();
 let nextInterval = 1, stateRequests = 0;
 const historyRequests = [];
 const now = Date.now() / 1000;
+const themeValues = {
+    '--app-settings-panel-color': '#f0ead6', '--app-settings-panel-ink': '#000000',
+    '--app-button-color': '#f1ede4', '--app-chart-secondary-color': '#1c5a80',
+    '--app-chart-target-color': '#685013',
+};
 const state = {snapshot_ts: now, last_loop_ts: now - 1, temp_ok: true, hum_ok: true,
     temp_age: 1, hum_age: 1, temp: 26.2, hum: 61, vpd: 1.15,
     water_temp: 22.1, water_temp_source: {last_seen: now - 1},
@@ -48,6 +53,7 @@ const state = {snapshot_ts: now, last_loop_ts: now - 1, temp_ok: true, hum_ok: t
     light_ppfd: 420, light_ppfd_source: {last_seen: now - 1}};
 const context = {
     document, Chart, console, Date, Set, Object, Number, String, JSON, TextDecoder, URLSearchParams,
+    getComputedStyle: () => ({getPropertyValue: key => themeValues[key] || ''}),
     location: {search: ""},
     localStorage: {getItem: () => JSON.stringify(series), setItem() {}},
     fetch: async url => {if (url.endsWith('/state')) stateRequests++;if (url.includes('/history?')) historyRequests.push(url);
@@ -62,10 +68,24 @@ const context = {
 const sandbox = vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../../static/js/chart-sources.js'), 'utf8'), sandbox);
 context.GrowstarChartSources = context.window.GrowstarChartSources;
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../../static/js/chart-theme.js'), 'utf8'), sandbox);
+context.GrowstarChartTheme = context.window.GrowstarChartTheme;
 vm.runInContext(code, sandbox);
 setImmediate(async () => {
     if (calls.length !== 1) throw new Error(`Erwartet genau ein Diagramm, erhalten: ${calls.length}`);
     const chart = calls[0];
+    if (vm.runInContext('currentRange="1h"; xScale().time.unit', sandbox) !== 'minute')
+        throw new Error('Das Stundenfenster verwendet keine Minuteneinteilung');
+    vm.runInContext('currentRange="24h"', sandbox);
+    if (chart.options.scales.x.ticks.color !== '#000000' || chart.options.scales.x.grid.color !== '#00000028' ||
+        chart.data.datasets[0].borderColor === themeValues['--app-button-color'])
+        throw new Error('Das helle Diagramm verwendet keine kontrastierenden Achsen und Kurven');
+    vm.runInContext('metric="temp"; showSecondary=true', sandbox);
+    const trend = vm.runInContext('dataSets([], [])', sandbox);
+    if (trend[1].borderColor !== '#685013' || trend[1].borderDash.join(',') !== '7,6' ||
+        trend[2].borderColor !== '#1c5a80' || !trend[2].borderDash.length)
+        throw new Error('Eigene Sollwert- und Zusatzfarben oder die Linienmuster fehlen');
+    vm.runInContext('metric="compare"; showSecondary=false', sandbox);
     const datasets = chart.config.data.datasets;
     if (datasets.length !== 7) throw new Error(`Erwartet sieben Kurven, erhalten: ${datasets.length}`);
     if (!datasets.slice(0, 3).every(item => item.yAxisID === 'y_temp'))

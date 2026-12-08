@@ -37,6 +37,7 @@ const path = require('path');
             };
         });
         await page.addScriptTag({path: path.join(root, 'static/js/chart-sources.js')});
+        await page.addScriptTag({path: path.join(root, 'static/js/chart-theme.js')});
         const script = template.match(/<script>([\s\S]*?)<\/script>/)[1]
             .replace(/\{\{\s*tent_id\|tojson\s*\}\}/g, '"tent_1"')
             .replace(/\{\{\s*initial_metric\|tojson\s*\}\}/g, '"temp"');

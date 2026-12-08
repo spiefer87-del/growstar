@@ -3,6 +3,7 @@
 {% block title %}Energie-Diagramme – Growstar{% endblock %}
 
 {% block head %}
+<script src="{{ url_for('static', filename='js/chart-theme.js') }}?v=3.18.15"></script>
 <style>
 :root{
     --ed-bg:#0f172a;
@@ -238,7 +239,8 @@ h1{margin:0;font-size:clamp(1.6rem,4vw,2.35rem)}
 </div>
 
 <script>
-const COLORS=['#38bdf8','#22c55e','#f59e0b','#a78bfa','#f472b6','#fb7185','#2dd4bf','#facc15'];
+const chartTheme=GrowstarChartTheme.read();
+const COLORS=['#38bdf8','#22c55e','#f59e0b','#a78bfa','#f472b6','#fb7185','#2dd4bf','#facc15'].map(chartTheme.seriesColor);
 const esc=value=>String(value??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const num=(value,digits=1)=>Number.isFinite(Number(value))?Number(value).toFixed(digits):'--';
 let currentRange='today';

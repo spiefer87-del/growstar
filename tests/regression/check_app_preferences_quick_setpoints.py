@@ -25,7 +25,7 @@ from auth.database import ADMIN_ROLE_NAME, assign_role, create_user, get_user_by
 from auth.middleware import install_auth
 from core.config import DEFAULT_CONFIG
 from core.runtime import TentRuntime
-from routes import admin, auth, dashboard, tents
+from routes import admin, auth, dashboard, energy, tents
 
 
 def make_app():
@@ -34,6 +34,7 @@ def make_app():
     auth.register(app)
     admin.register(app)
     dashboard.register(app)
+    energy.register(app)
     tents.register(app)
     install_auth(app)
 
@@ -256,11 +257,14 @@ def main():
                           table_color="#254e58", settings_panel_color="#f0ead6", settings_input_color="#e6ccff",
                           appbar_color="#2b3146", menu_color="#dad1e7",
                           system_text_color="#fde68a", system_font="serif",
-                          tile_text_color="#add8e6", tile_font="mono", **{"tile_outside-temp_color": ""})
+                          tile_text_color="#add8e6", tile_font="mono",
+                          chart_line_color="#8b315a", chart_secondary_color="#1c5a80",
+                          chart_target_color="#685013", **{"tile_outside-temp_color": ""})
             for key, invalid in [('secondary_color', 'red'), ('settings_panel_color', 'transparent'),
                                  ('table_color', 'blue'), ('settings_input_color', '#0'),
                                  ('appbar_color', '#12345678'), ('menu_color', 'blue'), ('system_text_color', '#123'),
-                                 ('tile_text_color', 'inherit'), ('tile_font', 'serif; color:red')]:
+                                 ('tile_text_color', 'inherit'), ('tile_font', 'serif; color:red'),
+                                 ('chart_line_color', '#123'), ('chart_target_color', 'blue')]:
                 assert editor.post(design_url, data=dict(design, **{key: invalid})).status_code == 400
             assert editor.post(design_url, data=design).status_code == 303
             station_design = sign_in(app, editor_id).get(station_url).text
@@ -269,10 +273,19 @@ def main():
                           '--app-table-color:#254e58', '--app-settings-panel-color:#f0ead6',
                           '--app-settings-input-color:#e6ccff', '--app-appbar-color:#2b3146', '--app-menu-color:#dad1e7',
                           '--app-system-text-color:#fde68a', '--app-system-font:Georgia, serif',
+                          '--app-chart-line-color:#8b315a', '--app-chart-secondary-color:#1c5a80',
+                          '--app-chart-target-color:#685013',
                           '--app-tile-text-color:#add8e6', '--app-tile-font:'):
                 assert token in station_design and token not in reader_design
             if fixture_dir:
                 Path(fixture_dir, 'station-design.html').write_text(station_design, encoding='utf-8')
+                for page, suffix in (('temperature', 'chart'), ('profiles', 'profiles'), ('vpd-chart', 'vpd-chart')):
+                    response = editor.get(f'{station_url}/{page}')
+                    assert response.status_code == 200 and '--app-chart-line-color:#8b315a' in response.text
+                    Path(fixture_dir, f'{suffix}-design.html').write_text(response.text, encoding='utf-8')
+                energy_charts = editor.get('/energie/diagramme')
+                assert energy_charts.status_code == 200 and 'chart-theme.js' in energy_charts.text
+                Path(fixture_dir, 'energy-chart-design.html').write_text(energy_charts.text, encoding='utf-8')
                 admin_id = create_user("administrator", "Administrator", "unused")
                 assign_role(admin_id, ADMIN_ROLE_NAME)
                 administrator = sign_in(app, admin_id)
@@ -313,6 +326,7 @@ def main():
             assert editor.post(design_url, data=dict(theme_data, design_action="apply", saved_design=name)).status_code == 303
             restored = editor.get(station_url).text
             assert '#556677' in restored and '--app-system-font:Georgia, serif' in restored
+            assert '--app-chart-line-color:#8b315a' in restored
             assert '--app-appbar-color:#2b3146' in restored and '--app-menu-color:#dad1e7' in restored
             assert editor.post(design_url, data={"design_action": "reset"}).status_code == 400
             assert editor.post(design_url, data=dict(theme_data, design_action="reset")).status_code == 303

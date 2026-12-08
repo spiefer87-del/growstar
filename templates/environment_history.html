@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% block body_class %}environment-history-page{% endblock %}
 {% block title %}{{ metric_title }} – {{ tent_name }}{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/chart-sources.css') }}?v=3.18.3">
 <script src="{{ url_for('static', filename='js/chart-sources.js') }}?v=3.18.3"></script>
+<script src="{{ url_for('static', filename='js/chart-theme.js') }}?v=3.18.15"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
 <style>
@@ -60,8 +62,9 @@
 </div>
 <script>
 const TENT_ID={{ tent_id|tojson }}, INITIAL_METRIC={{ initial_metric|tojson }};
+const chartTheme=GrowstarChartTheme.read();
 const METRICS={temp:{title:"Temperatur",icon:"🌡️",unit:"°C",field:"temp",target:"target",decimals:1,dataset:"Temperatur",targetLabel:"Solltemperatur"},hum:{title:"Luftfeuchtigkeit",icon:"💧",unit:"%",field:"hum",target:"target",decimals:1,dataset:"Luftfeuchtigkeit",targetLabel:"Sollfeuchte"},vpd:{title:"VPD",icon:"🌱",unit:"kPa",field:"vpd",target:null,decimals:2,dataset:"VPD"},ppfd:{title:"Helligkeit",icon:"☀️",unit:"µmol/m²/s",field:"ppfd",target:null,decimals:0,dataset:"PPFD"},water_temp:{title:"Wassertemperatur",icon:"🌡️",unit:"°C",field:"water_temp",target:null,decimals:1,dataset:"Wassertemperatur"},compare:{title:"Messwerte vergleichen",icon:"📊",unit:"",field:null,target:null},live:{title:"Live-Aufzeichnung",icon:"🔴",unit:"",field:null,target:null}};
-const COMPARE_SERIES={temp:{label:"Zelt",group:"temp",color:"#22c55e"},water_temp:{label:"Wasser",group:"temp",color:"#38bdf8"},outside_temp:{label:"Außen",group:"temp",color:"#fbbf24"},hum:{label:"Zelt",group:"hum",color:"#a78bfa"},outside_hum:{label:"Außen",group:"hum",color:"#fb7185"},vpd:{label:"VPD",group:"vpd",color:"#2dd4bf"},ppfd:{label:"Licht",group:"ppfd",color:"#facc15"}};
+const COMPARE_SERIES={temp:{label:"Zelt",group:"temp",color:chartTheme.line},water_temp:{label:"Wasser",group:"temp",color:"#38bdf8",dash:[2,3]},outside_temp:{label:"Außen",group:"temp",color:"#fbbf24",dash:[8,4]},hum:{label:"Zelt",group:"hum",color:"#a78bfa"},outside_hum:{label:"Außen",group:"hum",color:"#fb7185",dash:[8,4]},vpd:{label:"VPD",group:"vpd",color:"#2dd4bf"},ppfd:{label:"Licht",group:"ppfd",color:"#facc15"}};
 const COMPARE_GROUPS={temp:{title:"Temperatur · °C",unit:"°C"},hum:{title:"Luftfeuchtigkeit · %",unit:"%"},vpd:{title:"VPD · kPa",unit:"kPa"},ppfd:{title:"Licht · µmol/m²/s",unit:"µmol/m²/s"}};
 const RANGES={"1h":{seconds:3600,label:"Letzte Stunde",maxPoints:180},"6h":{seconds:21600,label:"Letzte 6 Stunden",maxPoints:180},"24h":{seconds:86400,label:"Letzte 24 Stunden",maxPoints:180},"48h":{seconds:172800,label:"Letzte 48 Stunden",maxPoints:220},"7d":{seconds:604800,label:"Letzte 7 Tage",maxPoints:220},"30d":{seconds:2592000,label:"Letzte 30 Tage",maxPoints:300},custom:{label:"Eigener Zeitraum",maxPoints:360}};
 const LIVE_WINDOW_MS=5*60*1000;
@@ -172,6 +175,10 @@ async function readHistory(response,generation){
 function toggleTarget(){if(!currentMetricConfig().target)return;showTarget=!showTarget;updateHeader();const target=chart?.data.datasets.find(dataset=>dataset.isTarget);if(target){target.hidden=!showTarget;chart.update("none")}}
 function toggleSecondary(){if(metric!=="temp"&&metric!=="hum")return;clearTooltip();showSecondary=!showSecondary;updateHeader();load()}
 function setupCompareOptions(){const container=byId("compare-options");Object.entries(COMPARE_SERIES).forEach(([key,item])=>{const label=document.createElement("label"),box=document.createElement("input");box.type="checkbox";box.checked=selectedSeries.has(key);box.setAttribute("aria-label",`${item.label} ${COMPARE_GROUPS[item.group].title}`);box.addEventListener("change",()=>{if(box.checked)selectedSeries.add(key);else selectedSeries.delete(key);try{localStorage.setItem(`growstar-chart-series:${TENT_ID}`,JSON.stringify([...selectedSeries]))}catch(_error){}renderSources();if(metric==="live")renderLiveChart();else load()});label.append(box,document.createTextNode(`${item.label} · ${COMPARE_GROUPS[item.group].title.split(" · ")[0]}`));container.appendChild(label)})}
+function compareLine(key){
+ const {color,dash}=COMPARE_SERIES[key];
+ return {borderColor:key==="temp"?color:chartTheme.seriesColor(color),borderDash:dash};
+}
 function renderComparison(rows){
  if(comparisonChart){comparisonChart.destroy();comparisonChart=null}
  const container=byId("compare-views");container.replaceChildren();
@@ -184,22 +191,29 @@ function renderComparison(rows){
  const groups=[...new Set(keys.map(key=>COMPARE_SERIES[key].group))];
  const visible=groups.slice(0,2);
  const scales={x:xScale()};
- groups.forEach(group=>{const unit=COMPARE_GROUPS[group].unit,shown=visible.includes(group),left=group===visible[0];scales[`y_${group}`]={display:shown,position:left?"left":"right",beginAtZero:group==="ppfd",grid:{drawOnChartArea:left},ticks:{color:group==="temp"?"#86efac":"#cbd5e1"},title:{display:shown,text:unit,color:"#cbd5e1"}}});
- const datasets=keys.map(key=>{const item=COMPARE_SERIES[key],group=item.group,unit=COMPARE_GROUPS[group].unit;return {seriesKey:key,label:`${item.label} · ${COMPARE_GROUPS[group].title}`,data:points(sampled,key),yAxisID:`y_${group}`,borderColor:item.color,backgroundColor:"transparent",borderWidth:2.4,pointRadius:0,tension:.2,spanGaps:false,unit,decimals:group==="ppfd"?0:group==="vpd"?2:1}});
- comparisonChart=new Chart(canvas,{type:"line",data:{datasets},options:{responsive:true,maintainAspectRatio:false,animation:{duration:550,easing:"linear"},parsing:false,interaction:{mode:"nearest",intersect:false},scales,plugins:{legend:{position:"bottom",labels:{color:"#e5e7eb",boxWidth:14}},tooltip:{callbacks:{label:tooltipLabel}}}}});
+ groups.forEach(group=>{scales[`y_${group}`]=compareScale(group,visible)});
+ const datasets=keys.map(key=>{const item=COMPARE_SERIES[key],group=item.group,unit=COMPARE_GROUPS[group].unit;return {seriesKey:key,label:`${item.label} · ${COMPARE_GROUPS[group].title}`,data:points(sampled,key),yAxisID:`y_${group}`,...compareLine(key),backgroundColor:"transparent",borderWidth:2.4,pointRadius:0,tension:.2,spanGaps:false,unit,decimals:group==="ppfd"?0:group==="vpd"?2:1}});
+ comparisonChart=new Chart(canvas,{type:"line",data:{datasets},options:{responsive:true,maintainAspectRatio:false,animation:{duration:550,easing:"linear"},parsing:false,interaction:{mode:"nearest",intersect:false},scales,plugins:{legend:{position:"bottom",labels:{color:chartTheme.foreground||"#e5e7eb",boxWidth:14}},tooltip:{callbacks:{label:tooltipLabel}}}}});
  note.className="compare-note";note.textContent=groups.length>2?`Links und rechts stehen ${visible.map(group=>COMPARE_GROUPS[group].unit).join(" und ")}. Weitere Einheiten besitzen eine eigene, ausgeblendete Skala; genaue Werte beim Antippen.`:"Alle Kurven liegen auf derselben Zeitachse. Jede sichtbare Achse zeigt ihre eigene Einheit.";container.appendChild(note);
 }
 function liveMessage(message,kind=""){const element=byId("live-status");element.textContent=message;element.className=`live-status ${kind}`}
-function liveScale(now){return{type:"time",min:Math.max(liveStart,now-LIVE_WINDOW_MS),max:now+5000,time:{unit:"second",displayFormats:{second:"HH:mm:ss"}},ticks:{color:"#94a3b8",maxTicksLimit:6}}}
+function compareScale(group,visible){
+ const shown=visible.includes(group),left=group===visible[0];
+ const foreground=chartTheme.foreground||"#cbd5e1";
+ return {display:shown,position:left?"left":"right",beginAtZero:group==="ppfd",
+  grid:{drawOnChartArea:left,color:chartTheme.grid},ticks:{color:chartTheme.foreground||(group==="temp"?"#86efac":foreground)},
+  title:{display:shown,text:COMPARE_GROUPS[group].unit,color:foreground}};
+}
+function liveScale(now){return{type:"time",min:Math.max(liveStart,now-LIVE_WINDOW_MS),max:now+5000,time:{unit:"second",displayFormats:{second:"HH:mm:ss"}},grid:{color:chartTheme.grid},ticks:{color:chartTheme.foreground||"#94a3b8",maxTicksLimit:6}}}
 function renderLiveChart(){
  if(!liveEnabled&&!liveRows.length)return;
  if(liveChart){liveChart.destroy();liveChart=null}
  const keys=Object.keys(COMPARE_SERIES).filter(key=>selectedSeries.has(key));
  const groups=[...new Set(keys.map(key=>COMPARE_SERIES[key].group))],visible=groups.slice(0,2);
  const scales={x:liveScale(Date.now())};
- groups.forEach(group=>{const shown=visible.includes(group),left=group===visible[0];scales[`y_${group}`]={display:shown,position:left?"left":"right",beginAtZero:group==="ppfd",grid:{drawOnChartArea:left},ticks:{color:group==="temp"?"#86efac":"#cbd5e1"},title:{display:shown,text:COMPARE_GROUPS[group].unit,color:"#cbd5e1"}}});
- const datasets=keys.map(key=>{const item=COMPARE_SERIES[key],group=item.group;return{seriesKey:key,label:`${item.label} · ${COMPARE_GROUPS[group].title}`,data:points(liveRows,key),yAxisID:`y_${group}`,borderColor:item.color,backgroundColor:"transparent",borderWidth:2.5,pointRadius:liveRows.length<2?3:0,tension:.24,spanGaps:false,unit:COMPARE_GROUPS[group].unit,decimals:group==="ppfd"?0:group==="vpd"?2:1}});
- liveChart=new Chart(byId("live-chart"),{type:"line",data:{datasets},options:{responsive:true,maintainAspectRatio:false,animation:{duration:650,easing:"linear"},parsing:false,events:["click"],interaction:{mode:"nearest",intersect:false},onClick:()=>scheduleTooltipHide(true),scales,plugins:{legend:{position:"bottom",labels:{color:"#e5e7eb",boxWidth:14}},tooltip:{callbacks:{label:tooltipLabel}}}}});
+ groups.forEach(group=>{scales[`y_${group}`]=compareScale(group,visible)});
+ const datasets=keys.map(key=>{const item=COMPARE_SERIES[key],group=item.group;return{seriesKey:key,label:`${item.label} · ${COMPARE_GROUPS[group].title}`,data:points(liveRows,key),yAxisID:`y_${group}`,...compareLine(key),backgroundColor:"transparent",borderWidth:2.5,pointRadius:liveRows.length<2?3:0,tension:.24,spanGaps:false,unit:COMPARE_GROUPS[group].unit,decimals:group==="ppfd"?0:group==="vpd"?2:1}});
+ liveChart=new Chart(byId("live-chart"),{type:"line",data:{datasets},options:{responsive:true,maintainAspectRatio:false,animation:{duration:650,easing:"linear"},parsing:false,events:["click"],interaction:{mode:"nearest",intersect:false},onClick:()=>scheduleTooltipHide(true),scales,plugins:{legend:{position:"bottom",labels:{color:chartTheme.foreground||"#e5e7eb",boxWidth:14}},tooltip:{callbacks:{label:tooltipLabel}}}}});
 }
 function freshSource(source,now){const seen=Number(source?.last_seen);return source&&Number.isFinite(seen)&&seen>0&&now-seen>=-5&&now-seen<=120}
 function liveNumber(value){if(value===null||value===undefined||value==="")return null;const number=Number(value);return Number.isFinite(number)?number:null}
@@ -251,21 +265,22 @@ function toggleLive(){
 document.addEventListener("visibilitychange",()=>{if(!liveEnabled)return;if(document.hidden)liveMessage("Live · pausiert im Hintergrund");else pollLive()});
 window.addEventListener("pagehide",()=>stopLive(false));
 function updateStats(d){const c=currentMetricConfig(),v=vals(d,c.field);if(!v.length){["current-value","min","avg","max"].forEach(i=>byId(i).textContent="--");return}let sum=0,min=Infinity,max=-Infinity;for(const value of v){sum+=value;min=Math.min(min,value);max=Math.max(max,value)}byId("current-value").textContent=fmt(v[v.length-1],c.decimals);byId("min").textContent=fmt(min,c.decimals);byId("avg").textContent=fmt(sum/v.length,c.decimals);byId("max").textContent=fmt(max,c.decimals)}
-function xScale(){const now=Date.now(),min=currentRange==="custom"&&customBounds?customBounds.from*1000:now-RANGES[currentRange].seconds*1000,max=currentRange==="custom"&&customBounds?customBounds.to*1000:now;const span=max-min,unit=span<=3600000?"minute":span>48*3600000?"day":"hour";return{type:"time",min,max,time:{unit,displayFormats:{minute:"HH:mm",hour:"HH:mm",day:"dd.MM"}},ticks:{color:"#94a3b8",maxTicksLimit:unit==="day"?7:8}}}
+function xScale(){const now=Date.now(),min=currentRange==="custom"&&customBounds?customBounds.from*1000:now-RANGES[currentRange].seconds*1000,max=currentRange==="custom"&&customBounds?customBounds.to*1000:now;const span=max-min,unit=span<=3600000?"minute":span>48*3600000?"day":"hour";return{type:"time",min,max,time:{unit,displayFormats:{minute:"HH:mm",hour:"HH:mm",day:"dd.MM"}},grid:{color:chartTheme.grid},ticks:{color:chartTheme.foreground||"#94a3b8",maxTicksLimit:unit==="day"?7:8}}}
 function points(rows,field){return rows.map(r=>({x:Number(r.ts)*1000,y:r[field]===null||r[field]===undefined||!Number.isFinite(Number(r[field]))?null:Number(r[field])}))}
 function dataSets(d,secondaryRows){
- const c=currentMetricConfig(),out=[{label:c.dataset,data:points(d,c.field),yAxisID:"y",unit:c.unit,decimals:c.decimals,borderWidth:2.4,pointRadius:0,tension:.28,fill:true,backgroundColor:"rgba(34,197,94,.08)",borderColor:"#22c55e"}];
- if(c.target)out.push({label:c.targetLabel,data:points(d,c.target),yAxisID:"y",unit:c.unit,decimals:c.decimals,isTarget:true,borderWidth:1.6,pointRadius:0,borderDash:[7,6],borderColor:"#94a3b8",hidden:!showTarget});
+ const c=currentMetricConfig(),out=[{label:c.dataset,data:points(d,c.field),yAxisID:"y",unit:c.unit,decimals:c.decimals,borderWidth:2.4,pointRadius:0,tension:.28,fill:true,backgroundColor:`${chartTheme.line}14`,borderColor:chartTheme.line}];
+ if(c.target)out.push({label:c.targetLabel,data:points(d,c.target),yAxisID:"y",unit:c.unit,decimals:c.decimals,isTarget:true,borderWidth:1.6,pointRadius:0,borderDash:[7,6],borderColor:chartTheme.target,hidden:!showTarget});
  if(showSecondary&&(metric==="temp"||metric==="hum")){
   const other=metric==="temp"?METRICS.hum:METRICS.temp;
-  out.push({label:other.dataset,data:points(secondaryRows,other.field),yAxisID:"ySecondary",unit:other.unit,decimals:other.decimals,borderWidth:2.2,pointRadius:0,tension:.28,fill:false,borderColor:"#38bdf8"});
+  out.push({label:other.dataset,data:points(secondaryRows,other.field),yAxisID:"ySecondary",unit:other.unit,decimals:other.decimals,borderWidth:2.2,pointRadius:0,tension:.28,fill:false,borderDash:[3,3],borderColor:chartTheme.secondary});
  }
  return out;
 }
 function tooltipLabel(ctx){return `${ctx.dataset.label}: ${fmt(ctx.parsed.y,ctx.dataset.decimals??currentMetricConfig().decimals)} ${ctx.dataset.unit||currentMetricConfig().unit}`}
 function yScales(){const c=currentMetricConfig(),secondaryActive=showSecondary&&(metric==="temp"||metric==="hum"),other=metric==="temp"?METRICS.hum:METRICS.temp;
- return {y:{position:"left",beginAtZero:metric==="ppfd",ticks:{color:"#86efac"},title:{display:secondaryActive,text:c.unit,color:"#86efac"}},
-  ySecondary:{display:secondaryActive,position:"right",grid:{drawOnChartArea:false},ticks:{color:"#7dd3fc"},title:{display:secondaryActive,text:other.unit,color:"#7dd3fc"}}};
+ const primaryInk=chartTheme.foreground||"#86efac",secondaryInk=chartTheme.foreground||"#7dd3fc";
+ return {y:{position:"left",beginAtZero:metric==="ppfd",grid:{color:chartTheme.grid},ticks:{color:primaryInk},title:{display:secondaryActive,text:c.unit,color:primaryInk}},
+  ySecondary:{display:secondaryActive,position:"right",grid:{drawOnChartArea:false},ticks:{color:secondaryInk},title:{display:secondaryActive,text:other.unit,color:secondaryInk}}};
 }
 async function load(){
  const generation=++loadGeneration,c=currentMetricConfig(),requestedMetric=metric,requestedRange=currentRange,requestedBounds=customBounds;
@@ -292,7 +307,7 @@ async function load(){
   d=downsample(d,RANGES[requestedRange].maxPoints);
   byId("empty").textContent="Für diesen Zeitraum sind noch keine Messwerte gespeichert.";byId("empty").classList.toggle("show",!hasValues);
   const ds=dataSets(d,d);
-  if(!chart){chart=new Chart(byId("chart"),{type:"line",data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},onClick:()=>scheduleTooltipHide(),scales:{x:xScale(),...yScales()},plugins:{legend:{position:"bottom",labels:{color:"#e5e7eb"}},tooltip:{callbacks:{label:tooltipLabel}}}}});const canvas=byId("chart");canvas.addEventListener("pointerup",scheduleTooltipHide,{passive:true});canvas.addEventListener("touchend",scheduleTooltipHide,{passive:true})}
+  if(!chart){chart=new Chart(byId("chart"),{type:"line",data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},onClick:()=>scheduleTooltipHide(),scales:{x:xScale(),...yScales()},plugins:{legend:{position:"bottom",labels:{color:chartTheme.foreground||"#e5e7eb"}},tooltip:{callbacks:{label:tooltipLabel}}}}});const canvas=byId("chart");canvas.addEventListener("pointerup",scheduleTooltipHide,{passive:true});canvas.addEventListener("touchend",scheduleTooltipHide,{passive:true})}
   else{chart.data.datasets=ds;chart.options.scales={x:xScale(),...yScales()};chart.update("none")}
  }catch(e){console.error("Chart render:",e);byId("empty").textContent=`Diagramm konnte nicht gezeichnet werden (${e.message}).`;byId("empty").classList.add("show")}
  finally{finishHistoryLoad(generation)}

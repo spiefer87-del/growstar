@@ -33,7 +33,7 @@ _OPTIONS = {
 COLOR_FIELDS = {
     "background_color": ("Hintergrund", "#0f172a"),
     "settings_panel_color": ("Sekundärfarbe der Einstellungsblöcke", "#1b2638"),
-    "settings_input_color": ("Eingabefelder der App-Einstellungen", "#10192a"),
+    "settings_input_color": ("Eingabefelder und Innenflächen", "#10192a"),
     "appbar_color": ("Obere Menüleiste", "#080f1c"),
     "menu_color": ("Aufklappmenü", "#0b1220"),
     "secondary_color": ("Fläche hinter den Kacheln", "#1e293b"),
@@ -47,6 +47,9 @@ COLOR_FIELDS = {
     "device_on_color": ("Geräte: Ein", "#167b41"),
     "device_off_color": ("Geräte: Aus", "#243247"),
     "device_disabled_color": ("Geräte: Deaktiviert", "#7c2d12"),
+    "chart_line_color": ("Messkurve", "#22c55e"),
+    "chart_secondary_color": ("Zusatzkurve", "#38bdf8"),
+    "chart_target_color": ("Sollwert", "#94a3b8"),
 }
 ENV_TILE_COLORS = {
     "temp": "Temperatur",
