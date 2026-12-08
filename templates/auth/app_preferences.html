@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}App-Einstellungen – Growstar{% endblock %}
+{% block title %}{{ title }} – Growstar{% endblock %}
 {% block body_class %}app-preferences-page{% endblock %}
 {% macro color_input(key, label, fallback, preview, scope='') %}
 {% set value = preferences.get(key, '') %}
@@ -24,16 +24,17 @@
 {% block page %}
 <main class="app-preferences">
     <header>
-        <p>App &amp; Dashboard</p>
-        <h1>App-Einstellungen</h1>
+        <h1>{{ title }}</h1>
         <p>Deine Auswahl gilt für dein Benutzerkonto, auch auf anderen Geräten.</p>
     </header>
+    {% if design %}{% include 'partials/design_navigation.html' %}{% endif %}
     {% for category, message in get_flashed_messages(with_categories=true) %}
     <p class="app-pref-notice" role="status">{{ message }}</p>
     {% endfor %}
     {% if error %}<p class="app-pref-error" role="alert">{{ error }}</p>{% endif %}
-    <form id="app-pref-form" class="app-pref-form" method="post" action="{{ url_for('app_preferences_page') }}">
+    <form id="app-pref-form" class="app-pref-form" method="post" action="{{ url_for(request.endpoint) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if design %}
         <fieldset>
             <legend>Hintergrund und Flächen</legend>
             <label for="app-background">Hintergrundfarbe</label>
@@ -96,6 +97,7 @@
                 {% endfor %}
             </details>
         </fieldset>
+        {% else %}
         <fieldset>
             <legend>Kachelaktionen im Stationsdashboard</legend>
             {% for key, label in [('temperature_action', 'Temperatur'), ('humidity_action', 'Luftfeuchtigkeit')] %}
@@ -110,6 +112,7 @@
             <p>Mit deinen aktuellen Rechten öffnen beide Kacheln das Diagramm. Das Schnellmenü setzt Bearbeitungsrechte für die Grow-Regelung voraus.</p>
             {% endif %}
         </fieldset>
+        {% endif %}
         <div class="app-pref-actions">
             {% if has_any_permission('settings.view', 'hardware.view') %}
             <a href="{{ url_for('hardware_management_dashboard') }}">← Einstellungen</a>
@@ -120,5 +123,5 @@
 </main>
 {% endblock %}
 {% block scripts %}
-<script defer src="{{ url_for('static', filename='js/app-colors.js') }}?v=3.18.9"></script>
+{% if design %}<script defer src="{{ url_for('static', filename='js/app-colors.js') }}?v=3.18.9"></script>{% endif %}
 {% endblock %}

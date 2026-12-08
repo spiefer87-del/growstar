@@ -7,7 +7,7 @@
     <title>{% block title %}Growstar{% endblock %}</title>
 
     <link rel="stylesheet" href="{{ url_for('static', filename='css/growstar-app-shell.css') }}?v=3.16.18-shell4">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/app-preferences.css') }}?v=3.18.11">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app-preferences.css') }}?v=3.18.12">
     <script data-growstar-feedback src="{{ url_for('static', filename='js/growstar-feedback.js') }}"></script>
     <script data-growstar-setpoint-stepper src="{{ url_for('static', filename='js/device-setpoint-stepper.js') }}?v=3.12.4-ui5" defer></script>
     <script data-growstar-app-shell src="{{ url_for('static', filename='js/growstar-app-shell.js') }}?v=3.13.2-shell3" defer></script>
@@ -23,14 +23,14 @@
     or growstar_endpoint in growstar_media_endpoints
     or growstar_endpoint.startswith('growcam_')
 %}
+{% set growstar_design_endpoints = ['app_design_page', 'grow_control_design', 'grow_control_tent_design', 'design_page'] %}
 {% set growstar_settings_endpoints = [
     'hardware_management_dashboard', 'devices', 'gateway_page', 'bluetooth_device_page',
     'grow_control_connections', 'spiderfarmer_system_page', 'grow_control_watchdog',
     'watchdog_system_data', 'grow_control_setup', 'grow_control_restart_policy',
     'system_network_page', 'growstar_notifications_page',
-    'grow_control_sensors_dashboard', 'grow_control_tent_sensors',
-    'grow_control_design', 'grow_control_tent_design', 'design_page', 'app_preferences_page'
-] %}
+    'grow_control_sensors_dashboard', 'grow_control_tent_sensors', 'app_preferences_page'
+] + growstar_design_endpoints %}
 {% set growstar_settings_active = growstar_endpoint in growstar_settings_endpoints %}
 {% set growstar_plants_active = not growstar_media_active and (
     growstar_endpoint.startswith('plant_')
@@ -197,9 +197,9 @@
                     <a class="{% if growstar_endpoint == 'hardware_management_dashboard' %}active{% endif %}" href="{{ url_for('hardware_management_dashboard') }}"><span>Übersicht</span><small>Alle Einstellungen</small></a>
                     {% endif %}
                     <div class="growstar-nav-submenu-label">App &amp; Dashboard</div>
-                    <a class="{% if growstar_endpoint == 'app_preferences_page' %}active{% endif %}" href="{{ url_for('app_preferences_page') }}"><span>App-Einstellungen</span><small>Farbe &amp; Kachelaktionen</small></a>
+                    <a class="{% if growstar_endpoint in growstar_design_endpoints %}active{% endif %}" href="{{ url_for('app_design_page') }}"><span>Design</span><small>{{ 'App & Dashboard' if has_permission('settings.view') else 'Farben & Schrift' }}</small></a>
+                    <a class="{% if growstar_endpoint == 'app_preferences_page' %}active{% endif %}" href="{{ url_for('app_preferences_page') }}"><span>App-Einstellungen</span><small>Kachelaktionen</small></a>
                     {% if has_permission('settings.view') %}
-                    <a class="{% if growstar_endpoint in ['grow_control_design', 'grow_control_tent_design', 'design_page'] %}active{% endif %}" href="{{ url_for('grow_control_design') }}"><span>Dashboard-Design</span><small>Kacheln &amp; Reihenfolge</small></a>
                     <div class="growstar-nav-submenu-label">Netzwerk</div>
                     <a class="{% if growstar_endpoint == 'system_network_page' %}active{% endif %}" href="{{ url_for('system_network_page') }}"><span>Netzwerk</span><small>LAN, WLAN &amp; IP</small></a>
                     {% endif %}

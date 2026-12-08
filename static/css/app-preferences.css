@@ -18,6 +18,29 @@ body[data-app-background]:not([data-app-background="standard"]) {
 }
 body.app-preferences-page { margin: 0; min-height: 100vh; background: #0f172a; }
 .app-preferences h1 { margin: 0; font-size: clamp(1.55rem, 5vw, 2rem); }
+.design-navigation {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+.design-navigation a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 6px 12px;
+    border: 1px solid currentColor;
+    border-radius: 10px;
+    color: var(--app-system-text-color, var(--design-navigation-ink, #e5e7eb));
+    font-weight: 650;
+    text-decoration: none;
+}
+body[data-app-background="custom"] .design-navigation { --design-navigation-ink: var(--app-background-ink); }
+.design-navigation a[aria-current="page"] {
+    background: var(--app-button-color, #334155);
+    color: var(--app-button-ink, #f8fafc);
+}
+.design-navigation a:hover { text-decoration: underline; }
 .app-preferences p, .climate-quick p { margin: 5px 0 12px; color: #aab8ca; overflow-wrap: anywhere; }
 .app-pref-form { display: grid; gap: 16px; }
 .app-pref-form fieldset {

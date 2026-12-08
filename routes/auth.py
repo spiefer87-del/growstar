@@ -19,10 +19,9 @@ from auth.app_preferences import (
     ENV_TILE_COLORS,
     FONTS,
     read_app_preferences,
-    validate_app_preferences,
 )
 from auth.csrf import rotate_csrf_token, validate_csrf_token
-from auth.database import save_app_preferences, write_audit
+from auth.database import update_app_preferences, write_audit
 from auth.decorators import login_required
 from auth.service import authenticate
 
@@ -87,25 +86,27 @@ def register(app):
             next_url=_safe_next_url(request.args.get("next")),
         )
 
-    @app.route("/account/app", methods=["GET", "POST"])
+    @app.route("/account/app", methods=["GET", "POST"], endpoint="app_preferences_page")
+    @app.route("/account/design", methods=["GET", "POST"], endpoint="app_design_page")
     @login_required
-    def app_preferences_page():
-        preferences = read_app_preferences(g.current_user)
+    def account_preferences():
+        design = request.endpoint == "app_design_page"
+        title = "App-Design" if design else "App-Einstellungen"
         error = None
         if request.method == "POST":
             if not validate_csrf_token(request.form.get("csrf_token")):
                 abort(400, "Ungültiges CSRF-Token")
             try:
-                preferences = validate_app_preferences(request.form, preferences)
+                update_app_preferences(g.current_user["id"], request.form, design=design)
             except ValueError as exc:
                 error = str(exc)
             else:
-                save_app_preferences(g.current_user["id"], preferences)
-                flash("App-Einstellungen gespeichert.", "success")
-                return redirect(url_for("app_preferences_page"), code=303)
+                flash(f"{title} gespeichert.", "success")
+                return redirect(url_for(request.endpoint), code=303)
 
         return render_template(
-            "auth/app_preferences.html", preferences=preferences,
+            "auth/app_preferences.html", preferences=read_app_preferences(g.current_user),
+            title=title, design=design,
             backgrounds=BACKGROUNDS, color_fields=COLOR_FIELDS,
             env_tile_colors=ENV_TILE_COLORS, device_tile_colors=DEVICE_TILE_COLORS,
             actions=ACTIONS, fonts=FONTS, error=error,

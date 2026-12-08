@@ -1,19 +1,28 @@
-Growstar 3.18.11 – Farben für deaktivierte Geräte, Buttons und Grow-Stationen
-Basis: GitHub main (ba181f6, Growstar 3.18.10)
+Growstar 3.18.12 – Gemeinsamer Menüpunkt für App- und Dashboard-Design
+Basis ist GitHub main (19492b6, Growstar 3.18.11) vom 07.12.2026.
 
-Unter Einstellungen → App & Dashboard → App-Einstellungen:
-- Hintergrund und Flächen: Buttons und Stationsauswahl sowie Karten in der Übersicht „Grow-Stationen“.
-- Kachelfarben im Stationsdashboard: „Geräte: Deaktiviert“ für die Gruppe oder „Deaktiviert“ je Einzelgerät.
-- Ein leeres Feld verwendet die Standarddarstellung. ↺ setzt das Farbfeld zurück.
-- Die Farben werden pro Konto gespeichert.
+Einstellungen → App & Dashboard → Design
+- App-Design enthält Hintergrund, Flächenfarben, Schriften und Kachelfarben.
+- Dashboard-Design enthält Sichtbarkeit, Reihenfolge und Namen der Zusatzgeräte
+  der gewählten Station. Der Bereich verwendet die bisherigen Stationsrechte.
 
-Das Archiv enthält alle geänderten Dateien. Entpacke sie in den Growstar-Checkout
-und übernimm sie auf GitHub in main. Danach auf dem Raspberry Pi:
+Einstellungen → App & Dashboard → App-Einstellungen
+- Temperatur- und Luftfeuchtigkeitskacheln öffnen je nach Auswahl ihr Diagramm
+  oder das Schnellmenü.
+
+Vorhandene Farben, Schriften und Kachelaktionen werden übernommen.
+
+Das ZIP enthält alle geänderten Dateien und setzt Growstar 3.18.11 voraus.
+Falls der Patch noch auf GitHub übertragen werden soll, entpacke ihn in
+einen sauberen Checkout von main und committe die enthaltenen Dateien.
+
+Sobald Version 3.18.12 auf GitHub main liegt, führe auf dem Raspberry Pi aus:
 
 cd ~/growstar &&
 git switch main &&
 git pull --ff-only origin main &&
+test -f core/releases/r_3_18_12_app_design_navigation.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
-Eine Datenbankmigration ist nicht nötig.
+Lade anschließend Growstar im Browser neu.

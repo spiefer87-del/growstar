@@ -3,6 +3,7 @@ import sqlite3
 import time
 
 from db import get_db
+from .app_preferences import read_app_preferences, validate_app_preferences
 
 
 PERMISSIONS = {
@@ -833,13 +834,30 @@ def write_audit(
         db.close()
 
 
+def _write_app_preferences(db, user_id, preferences):
+    db.execute(
+        "UPDATE users SET app_preferences = ? WHERE id = ?",
+        (json.dumps(preferences), user_id),
+    )
+    db.commit()
+
+
 def save_app_preferences(user_id, preferences):
     db = _db()
     try:
-        db.execute(
-            "UPDATE users SET app_preferences = ? WHERE id = ?",
-            (json.dumps(preferences), user_id),
-        )
-        db.commit()
+        _write_app_preferences(db, user_id, preferences)
+    finally:
+        db.close()
+
+
+def update_app_preferences(user_id, form, *, design):
+    db = _db()
+    try:
+        # Serialize the read and write so the two forms never overwrite each other's changes.
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT app_preferences FROM users WHERE id = ?", (user_id,)).fetchone()
+        current = read_app_preferences(dict(row) if row else None)
+        preferences = validate_app_preferences(form, current, design=design)
+        _write_app_preferences(db, user_id, preferences)
     finally:
         db.close()

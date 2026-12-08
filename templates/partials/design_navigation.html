@@ -1,0 +1,7 @@
+{% if has_permission('settings.view') %}
+{% set is_app_design = request.endpoint == 'app_design_page' %}
+<nav class="design-navigation" aria-label="Design">
+    <a href="{{ url_for('app_design_page') }}"{% if is_app_design %} aria-current="page"{% endif %}>App-Design</a>
+    <a href="{{ url_for('grow_control_design') if is_app_design else url_for('grow_control_tent_design', tent_id=tent_id) }}"{% if not is_app_design %} aria-current="page"{% endif %}>Dashboard-Design</a>
+</nav>
+{% endif %}

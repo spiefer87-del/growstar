@@ -19,8 +19,14 @@ const {chromium} = require('playwright');
             const request = route.request(), pathname = new URL(request.url()).pathname;
             if (pathname.startsWith('/static/')) {
                 await route.fulfill({path: path.join(root, pathname.slice(1))});
-            } else if (pathname === '/account/app' || pathname === station) {
-                const fixture = pathname === '/account/app' ? 'preferences.html' : design ? 'station-design.html' : themed ? 'station-themed.html' : both ? 'station-both.html' : 'station.html';
+            } else if (pathname === '/account/design') {
+                await route.fulfill({path: path.join(fixtures, 'app-design.html')});
+            } else if (pathname === '/account/app') {
+                await route.fulfill({path: path.join(fixtures, 'preferences.html')});
+            } else if (pathname === '/grow-control/design' || pathname === '/grow-control/tents/tent_1/design') {
+                await route.fulfill({path: path.join(fixtures, 'dashboard-design.html')});
+            } else if (pathname === station) {
+                const fixture = design ? 'station-design.html' : themed ? 'station-themed.html' : both ? 'station-both.html' : 'station.html';
                 await route.fulfill({path: path.join(fixtures, fixture)});
             } else if (pathname === '/grow-control') {
                 await route.fulfill({path: path.join(fixtures, 'overview-themed.html')});
@@ -50,6 +56,18 @@ const {chromium} = require('playwright');
         await page.goto('http://growstar.test/account/app');
         const widthFits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
         assert(await widthFits());
+        assert.equal(await page.locator('#temperature_action').inputValue(), 'quick');
+        assert.equal(await page.locator('#app-background').count(), 0);
+        await page.getByRole('button', {name: 'Growstar Navigation öffnen'}).click();
+        await page.locator('#growstar-settings-submenu a[href="/account/design"]').click();
+        assert.equal(await page.locator('#temperature_action').count(), 0);
+        const designNav = page.getByRole('navigation', {name: 'Design'});
+        await designNav.getByRole('link', {name: 'Dashboard-Design'}).click();
+        assert.equal(await designNav.getByRole('link', {name: 'Dashboard-Design'}).getAttribute('aria-current'), 'page');
+        assert.equal(await page.locator('#stationSelect').inputValue(), '/grow-control/tents/tent_1/design');
+        assert(await widthFits());
+        await designNav.getByRole('link', {name: 'App-Design'}).click();
+        assert.equal(await designNav.getByRole('link', {name: 'App-Design'}).getAttribute('aria-current'), 'page');
         assert.equal(await page.locator('#app-background').inputValue(), 'forest');
         assert.equal(await page.locator('body').evaluate(el => getComputedStyle(el).backgroundColor), 'rgb(16, 37, 30)');
         await page.locator('#app-background').selectOption('aubergine');
@@ -116,7 +134,7 @@ const {chromium} = require('playwright');
         assert.deepEqual(writes[1].payload, {values: {NIGHT_HUM_TOL: 2}, before: {NIGHT_HUM: 60, NIGHT_HUM_TOL: 3}, profile: 'Vegetation'});
         assert(await dialog.getByRole('button', {name: 'Speichern'}).isDisabled());
         // A custom background and each group and card can be changed independently.
-        await page.goto('http://growstar.test/account/app');
+        await page.goto('http://growstar.test/account/design');
         await page.locator('#color-background_color').fill('#000000');
         await page.locator('#color-device_on_color').fill('#ff69b4');
         await page.locator('#color-device_off_color').fill('#000000');
@@ -230,6 +248,6 @@ const {chromium} = require('playwright');
         assert.equal(await style('.tent-values-outside .tent-value:first-child strong', 'color'), 'rgb(0, 0, 0)');
         assert(await widthFits());
         assert.deepEqual(errors, []);
-        console.log('✅ Mobil: Farben, Verläufe, Schriften, Vorschau, Tabellen, Lüfterkachel und Sollwertdialog geprüft');
+        console.log('✅ Mobil: Design-Navigation, App-Einstellungen, Vorschau, Stationsfarben und Sollwertdialog geprüft');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

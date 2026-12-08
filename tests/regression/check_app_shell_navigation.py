@@ -41,7 +41,7 @@ def main():
     settings_targets = (
         "hardware_management_dashboard", "devices", "grow_control_sensors_dashboard",
         "grow_control_connections", "spiderfarmer_system_page", "grow_control_watchdog",
-        "grow_control_setup", "system_network_page", "grow_control_design", "growstar_notifications_page",
+        "grow_control_setup", "system_network_page", "app_design_page", "app_preferences_page", "growstar_notifications_page",
     )
     settings_menu = base[base.index('id="growstar-settings-submenu"'):base.index('growstar-nav-admin')]
     for endpoint in settings_targets:

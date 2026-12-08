@@ -19,10 +19,10 @@ FONTS = {
     "mono": ("Monospace (Courier New)", "'Courier New', monospace"),
 }
 _FONT_FIELDS = ("system_font", "tile_font")
+_ACTION_FIELDS = ("temperature_action", "humidity_action")
 _OPTIONS = {
     "background": BACKGROUNDS,
-    "temperature_action": ACTIONS,
-    "humidity_action": ACTIONS,
+    **dict.fromkeys(_ACTION_FIELDS, ACTIONS),
     **dict.fromkeys(_FONT_FIELDS, FONTS),
 }
 
@@ -133,20 +133,23 @@ def read_app_preferences(user):
     return preferences
 
 
-def validate_app_preferences(form, current=None):
-    values = {key: form.get(key) for key in _OPTIONS}
-    for key in _FONT_FIELDS:
-        values[key] = form.get(key, (current or {}).get(key, "standard"))
-    if any(value not in _OPTIONS[key] for key, value in values.items()):
+def validate_app_preferences(form, current, *, design):
+    option_fields = ("background", *_FONT_FIELDS) if design else _ACTION_FIELDS
+    options = {
+        key: form.get(key, current[key]) if key in _FONT_FIELDS else form.get(key)
+        for key in option_fields
+    }
+    if any(value not in _OPTIONS[key] for key, value in options.items()):
         raise ValueError("Bitte wähle für jede Einstellung eine gültige Option.")
-    for key, label in _COLOR_LABELS.items():
-        raw = form.get(key, (current or {}).get(key, "")).strip()
-        color = _normalize_color(raw)
-        if raw and not color:
-            raise ValueError(f"{label}: Bitte gib eine Farbe wie #ff69b4 ein.")
-        if color or key == "table_color":
-            # Keep an explicit table reset so reading it cannot reapply the old combined color.
+    values = current | options
+    if design:
+        for key, label in _COLOR_LABELS.items():
+            raw = form.get(key, current[key]).strip()
+            color = _normalize_color(raw)
+            if raw and not color:
+                raise ValueError(f"{label}: Bitte gib eine Farbe wie #ff69b4 ein.")
             values[key] = color
-    if values["background"] == "custom" and not values.get("background_color"):
-        raise ValueError("Bitte wähle eine eigene Hintergrundfarbe oder eine Vorlage.")
-    return values
+        if values["background"] == "custom" and not values["background_color"]:
+            raise ValueError("Bitte wähle eine eigene Hintergrundfarbe oder eine Vorlage.")
+    # Keep an explicit table reset so reading it cannot reapply the old combined color.
+    return {key: value for key, value in values.items() if value or key == "table_color"}
