@@ -290,6 +290,37 @@ const {chromium} = require('playwright');
         assert.equal(await style('.tent-card', 'backgroundColor'), 'rgb(255, 238, 204)');
         assert.equal(await style('.tent-card .tent-id', 'color'), 'rgb(0, 0, 0)');
         assert.equal(await style('.tent-values-outside .tent-value:first-child strong', 'color'), 'rgb(0, 0, 0)');
+        const tools = page.locator('.grow-tools .module-card');
+        assert.deepEqual(await tools.locator('h3').allTextContents(),
+            ['Profile', 'Design', 'Grow Intelligence', 'Diagramme', 'Energie']);
+        const toolColors = () => tools.evaluateAll(cards => cards.map(card => ({
+            background: getComputedStyle(card).backgroundColor,
+            action: getComputedStyle(card.querySelector('.module-action')).color,
+            accent: getComputedStyle(card, '::after').backgroundColor,
+        })));
+        const themedTools = await toolColors();
+        for (const card of themedTools) {
+            assert.equal(card.background, 'rgb(255, 238, 204)');
+            assert.equal(card.action, 'rgb(0, 0, 0)');
+            assert.equal(card.accent, themedTools[0].accent);
+        }
+        await page.locator('body').evaluate(body => body.style.setProperty('--app-button-color', '#8b315a'));
+        assert.notEqual((await toolColors())[0].accent, themedTools[0].accent);
+        await page.locator('body').evaluate(body => {
+            body.dataset.appColors = 'settings-panel';
+            body.style.removeProperty('--app-station-card-color');
+            body.style.removeProperty('--app-station-card-ink');
+            body.style.removeProperty('--app-button-color');
+            body.style.setProperty('--app-settings-panel-color', '#2e343e');
+            body.style.setProperty('--app-settings-panel-ink', '#ffffff');
+        });
+        for (const card of await toolColors()) {
+            assert.equal(card.background, 'rgb(46, 52, 62)');
+            assert.equal(card.action, 'rgb(255, 255, 255)');
+        }
+        await page.locator('body').evaluate(body => body.removeAttribute('data-app-colors'));
+        assert.match(await style('.grow-tools .module-card.profiles', 'backgroundImage'), /linear-gradient/);
+        assert.equal(await style('.grow-tools .module-card.profiles .module-action', 'color'), 'rgb(34, 197, 94)');
         assert(await widthFits());
 
         await page.goto('http://growstar.test/account/design');

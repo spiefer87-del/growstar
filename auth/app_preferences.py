@@ -39,7 +39,7 @@ COLOR_FIELDS = {
     "secondary_color": ("Fläche hinter den Kacheln", "#1e293b"),
     "table_color": ("Tabellen", "#172033"),
     "button_color": ("Buttons und Stationsauswahl", "#273449"),
-    "station_card_color": ("Karten in der Übersicht „Grow-Stationen“", "#1e293b"),
+    "station_card_color": ("Karten in der Grow-Control-Übersicht", "#1e293b"),
     "system_text_color": ("Schriftfarbe System", "#e5e7eb"),
     "tile_text_color": ("Schriftfarbe Kacheln", "#f8fafc"),
     "environment_color": ("Umgebungskacheln", "#1e293b"),

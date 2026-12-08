@@ -22,6 +22,22 @@ body[data-app-colors~="menu"] .growstar-nav-drawer .growstar-nav-submenu {
     border-color: color-mix(in srgb, var(--app-menu-accent) 28%, transparent);
 }
 
+body:is([data-app-colors~="station-card"], [data-app-colors~="settings-panel"]) .grow-tools .module-card {
+    background: var(--app-station-card-color, var(--app-settings-panel-color));
+    color: var(--app-system-text-color, var(--app-station-card-ink, var(--app-panel-foreground)));
+    --muted: currentColor;
+}
+body:is([data-app-colors~="station-card"], [data-app-colors~="settings-panel"], [data-app-colors~="button"])
+    .grow-tools .module-card {
+    --module-glow: color-mix(in srgb, var(--app-button-color, currentColor) 24%, transparent);
+}
+body:is([data-app-colors~="station-card"], [data-app-colors~="settings-panel"], [data-app-colors~="button"])
+    .grow-tools .module-action { color: inherit; }
+body:is([data-app-colors~="station-card"], [data-app-colors~="settings-panel"], [data-app-colors~="button"])
+    .grow-tools .module-link:hover .module-card {
+    border-color: var(--app-button-color, currentColor);
+}
+
 body[data-app-colors~="settings-panel"] :is(
     .environment-history-page :is(.metric-tabs, .summary-card, .chart-card, .live-panel, .compare-picker, .range-dialog),
     .vc-page :is(.vc-tabs, .vc-value, .vc-chart-card),

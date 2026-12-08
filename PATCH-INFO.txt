@@ -1,30 +1,24 @@
-Growstar 3.18.15 – App-Design für Diagramme, Profile und Menümarkierungen
-Basis ist GitHub main (ed5321d, Growstar 3.18.14) vom 08.12.2026.
+Growstar 3.18.16 – App-Design für die Grow-Werkzeuge
+Basis ist GitHub main (1f780d9, Growstar 3.18.15) vom 08.12.2026.
 
-Die vorhandenen Farben für Flächen, Eingaben und Buttons greifen jetzt auch
-in Umgebungs- und Energiediagrammen, in der Profilverwaltung und unter
-Klima & Grenzwerte. Aktive Menüeinträge und Menüsymbole folgen der Menüfarbe.
+Unter Grow Control folgen die Karten für Profile, Design, Grow Intelligence,
+Diagramme und Energie jetzt dem gewählten App-Design.
 
-Unter Einstellungen → App & Dashboard → Design → App-Design → Diagrammfarben
-kannst du Messkurve, Zusatzkurve und Sollwert im Umgebungsverlauf einzeln
-färben. Bei leeren Feldern leitet Growstar die Farben aus dem aktiven Design
-ab oder verwendet im Standarddesign seine bisherigen Farben. Unterschiedliche
-Linienstile helfen beim Ablesen. Die Farbzonen der VPD-Karte zeigen weiterhin
-dieselben Wertebereiche.
+Der vorhandene Regler „Karten in der Grow-Control-Übersicht“ färbt die
+Stationskarten und die Grow-Werkzeuge. Ist dieser Regler leer, verwenden die
+Grow-Werkzeuge die Sekundärfarbe der Einstellungsblöcke, sofern sie gesetzt ist.
+Die Akzentflächen verwenden die Buttonfarbe.
 
-Eigene Designs speichern die neuen Farben mit. Der Standard-Reset setzt sie
-zusammen mit den übrigen App-Design-Farben zurück.
-
-Das ZIP enthält alle geänderten Dateien und setzt Growstar 3.18.14 voraus.
+Das ZIP enthält alle geänderten Dateien und setzt Growstar 3.18.15 voraus.
 Falls der Patch noch auf GitHub übertragen werden soll, entpacke ihn in
 einen sauberen Checkout von main und committe die enthaltenen Dateien.
 
-Sobald Version 3.18.15 auf GitHub main liegt, führe auf dem Raspberry Pi aus:
+Sobald Version 3.18.16 auf GitHub main liegt, führe auf dem Raspberry Pi aus:
 
 cd ~/growstar &&
 git switch main &&
 git pull --ff-only origin main &&
-test -f core/releases/r_3_18_15_diagram_and_profile_theme.py &&
+test -f core/releases/r_3_18_16_grow_tools_theme.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
