@@ -11,7 +11,7 @@ const {chromium} = require('playwright');
     const browser = await chromium.launch({executablePath: process.env.GROWSTAR_CHROMIUM || undefined});
     try {
         const page = await browser.newPage({viewport: {width: 360, height: 800}});
-        const errors = [], writes = [];
+        const errors = [], writes = [], designWrites = [];
         let both = false, conflict = false, themed = false, design = false, blowerStopped = false;
         const station = '/grow-control/tents/tent_2';
         page.on('pageerror', e => errors.push(e.message));
@@ -20,7 +20,17 @@ const {chromium} = require('playwright');
             if (pathname.startsWith('/static/')) {
                 await route.fulfill({path: path.join(root, pathname.slice(1))});
             } else if (pathname === '/account/design') {
-                await route.fulfill({path: path.join(fixtures, 'app-design.html')});
+                let fixture = 'app-design.html';
+                if (request.method() === 'POST') {
+                    const form = new URLSearchParams(request.postData());
+                    designWrites.push(form);
+                    fixture = {
+                        'preset:waldlicht': 'app-design-preset.html',
+                        store: 'app-design-saved.html',
+                        reset: 'app-design-reset.html',
+                    }[form.get('design_action')] || fixture;
+                }
+                await route.fulfill({path: path.join(fixtures, fixture)});
             } else if (pathname === '/account/app') {
                 await route.fulfill({path: path.join(fixtures, 'preferences.html')});
             } else if (pathname === '/grow-control/design' || pathname === '/grow-control/tents/tent_1/design') {
@@ -158,14 +168,23 @@ const {chromium} = require('playwright');
         await page.getByRole('button', {name: 'Farbe zurücksetzen: Geräte: Deaktiviert', exact: true}).click();
         assert.equal(await page.locator('#color-device_disabled_color').inputValue(), '');
         await page.locator('#color-button_color').fill('#d2f0f8');
-        assert.equal(await style('.app-pref-actions button', 'backgroundColor'), 'rgb(210, 240, 248)');
+        assert.equal(await style('#app-pref-form .app-pref-actions button:not([name])', 'backgroundColor'), 'rgb(210, 240, 248)');
+        assert.equal(await page.locator('#color-appbar_color').isVisible(), false);
+        await page.locator('#color-menu_surfaces').fill('#243548');
+        await page.locator('#color-panel_surfaces').fill('#345678');
+        assert.equal(await page.locator('#color-appbar_color').inputValue(), '#243548');
+        assert.equal(await page.locator('#color-menu_color').inputValue(), '#243548');
+        assert.equal(await page.locator('#color-settings_panel_color').inputValue(), '#345678');
+        assert.equal(await page.locator('#color-table_color').inputValue(), '#345678');
+        await page.getByText('Einzelfarben für Menü und Flächen', {exact: true}).click();
         await page.locator('#color-settings_panel_color').fill('#f0ead6');
         await page.locator('#color-settings_input_color').fill('#e6ccff');
         await page.locator('#color-appbar_color').fill('#2b3146');
         await page.locator('#color-menu_color').fill('#dad1e7');
         await page.locator('#color-secondary_color').fill('#254e58');
-        assert.equal(await style('.app-pref-form fieldset:first-of-type', 'backgroundColor'), 'rgb(240, 234, 214)');
-        assert.equal(await style('.app-pref-form fieldset:first-of-type legend', 'color'), 'rgb(0, 0, 0)');
+        assert.equal(await page.locator('#color-menu_surfaces').getAttribute('placeholder'), 'Unterschiedlich');
+        assert.equal(await style('#app-pref-form fieldset:first-of-type', 'backgroundColor'), 'rgb(240, 234, 214)');
+        assert.equal(await style('#app-pref-form fieldset:first-of-type legend', 'color'), 'rgb(0, 0, 0)');
         assert.equal(await style('#app-background', 'backgroundColor'), 'rgb(230, 204, 255)');
         assert.equal(await style('#color-background_color', 'backgroundColor'), 'rgb(230, 204, 255)');
         assert.equal(await style('.growstar-appbar', 'backgroundColor'), 'rgb(43, 49, 70)');
@@ -175,7 +194,7 @@ const {chromium} = require('playwright');
         await page.locator('#growstar-navigation-overlay.is-open').waitFor();
         await page.keyboard.press('Escape');
         await page.getByRole('button', {name: 'Farbe zurücksetzen: Sekundärfarbe der Einstellungsblöcke', exact: true}).click();
-        assert.equal(await style('.app-pref-form fieldset:first-of-type', 'backgroundColor'), 'rgb(27, 38, 56)');
+        assert.equal(await style('#app-pref-form fieldset:first-of-type', 'backgroundColor'), 'rgb(27, 38, 56)');
         assert.equal(await style('#app-background', 'backgroundColor'), 'rgb(230, 204, 255)');
         await page.locator('#color-system_text_color').fill('#fde68a');
         await page.locator('#system_font').selectOption('serif');
@@ -247,7 +266,29 @@ const {chromium} = require('playwright');
         assert.equal(await style('.tent-card .tent-id', 'color'), 'rgb(0, 0, 0)');
         assert.equal(await style('.tent-values-outside .tent-value:first-child strong', 'color'), 'rgb(0, 0, 0)');
         assert(await widthFits());
+
+        await page.goto('http://growstar.test/account/design');
+        await page.getByRole('button', {name: 'Waldlicht', exact: true}).click();
+        assert.equal(designWrites[0].get('design_action'), 'preset:waldlicht');
+        await page.locator('#color-menu_surfaces').waitFor();
+        assert.equal(await page.locator('#color-menu_surfaces').inputValue(), '#122b23');
+        assert.equal(await style('.growstar-appbar', 'backgroundColor'), 'rgb(18, 43, 35)');
+        await page.locator('#color-menu_surfaces').fill('#2b3146');
+        await page.locator('#design-name').fill('Nacht & Morgentau');
+        await page.getByRole('button', {name: 'Als eigenes Design speichern', exact: true}).click();
+        assert.equal(designWrites[1].get('design_action'), 'store');
+        assert.equal(designWrites[1].get('appbar_color'), '#2b3146');
+        assert.equal(designWrites[1].get('menu_color'), '#2b3146');
+        assert.equal(await page.locator('#saved-design').inputValue(), 'Nacht & Morgentau');
+        await page.locator('#color-menu_surfaces').waitFor();
+        assert.equal(await page.locator('#color-menu_surfaces').getAttribute('placeholder'), 'Unterschiedlich');
+        await page.getByRole('button', {name: 'Auf Growstar-Standard zurücksetzen', exact: true}).click();
+        assert.equal(designWrites[2].get('design_action'), 'reset');
+        assert.equal(await page.locator('#app-background').inputValue(), 'standard');
+        assert.equal(await page.locator('#tile_font').inputValue(), 'standard');
+        assert.equal(await page.locator('#saved-design').inputValue(), 'Nacht & Morgentau');
+        assert(await widthFits());
         assert.deepEqual(errors, []);
-        console.log('✅ Mobil: Design-Navigation, App-Einstellungen, Vorschau, Stationsfarben und Sollwertdialog geprüft');
+        console.log('✅ Mobil: Farbgruppen, Vorlagen, eigenes Design, Standard-Reset und Stationsdashboard geprüft');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

@@ -1,0 +1,36 @@
+<form class="app-pref-form app-design-library" method="post" action="{{ url_for('app_design_page') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <fieldset>
+        <legend>Designvorlagen</legend>
+        <div class="app-design-grid">
+            {% for key, (name, palette) in design_presets.items() %}
+            <button type="submit" class="app-design-preset" name="design_action" value="preset:{{ key }}">
+                <span class="app-design-swatches" aria-hidden="true">
+                    {% for field in ('background_color', 'environment_color', 'outside_color', 'device_on_color') %}
+                    <span style="background-color:{{ palette[field] }}"></span>
+                    {% endfor %}
+                </span>
+                <strong>{{ name }}</strong>
+            </button>
+            {% endfor %}
+        </div>
+        {% if preferences.saved_designs %}
+        <div class="app-design-saved">
+            <label for="saved-design">Eigene Designs</label>
+            <select id="saved-design" name="saved_design">
+                {% for name in preferences.saved_designs %}
+                <option value="{{ name }}">{{ name }}</option>
+                {% endfor %}
+            </select>
+            <div class="app-pref-actions">
+                <button type="submit" name="design_action" value="apply">Design übernehmen</button>
+                <button type="submit" class="app-design-secondary" name="design_action" value="delete">Vorlage löschen</button>
+            </div>
+        </div>
+        {% endif %}
+        <div class="app-pref-actions app-design-reset">
+            <button type="submit" class="app-design-secondary" name="design_action" value="reset">Auf Growstar-Standard zurücksetzen</button>
+        </div>
+        {% if preferences.saved_designs %}<p>Gespeicherte Designvorlagen bleiben beim Zurücksetzen erhalten.</p>{% endif %}
+    </fieldset>
+</form>

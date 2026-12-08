@@ -3,6 +3,8 @@
 import json
 import re
 
+from .app_design_presets import DESIGN_NAME_LIMIT, DESIGN_PRESETS, SAVED_DESIGN_LIMIT
+
 BACKGROUNDS = {
     "standard": "Growstar Standard",
     "graphite": "Graphit",
@@ -20,6 +22,7 @@ FONTS = {
 }
 _FONT_FIELDS = ("system_font", "tile_font")
 _ACTION_FIELDS = ("temperature_action", "humidity_action")
+_DESIGN_OPTIONS = ("background", *_FONT_FIELDS)
 _OPTIONS = {
     "background": BACKGROUNDS,
     **dict.fromkeys(_ACTION_FIELDS, ACTIONS),
@@ -113,6 +116,43 @@ def app_theme(preferences):
     return {"roles": " ".join(roles), "variables": ";".join(variables), "tiles": tiles}
 
 
+def _read_options(values, fields):
+    return {
+        key: values[key] if isinstance(values.get(key), str) and values[key] in _OPTIONS[key]
+        else next(iter(_OPTIONS[key]))
+        for key in fields
+    }
+
+
+def _read_design(values):
+    design = _read_options(values, _DESIGN_OPTIONS)
+    design.update({key: _normalize_color(values.get(key)) for key in _COLOR_LABELS})
+    if "table_color" not in values:
+        # 3.18.9 used a single color for both tables and the tile grids.
+        design["table_color"] = design["secondary_color"]
+    if design["background"] == "custom" and not design["background_color"]:
+        design["background"] = "standard"
+    return design
+
+
+def _design_snapshot(values):
+    return {
+        key: values[key] for key in (*_DESIGN_OPTIONS, *_COLOR_LABELS)
+        if values[key] or key == "table_color"
+    }
+
+
+def app_design_draft(form, preferences):
+    """Keep the editor inputs when a design could not be saved."""
+    return preferences | {
+        key: form.get(key, preferences[key]) for key in (*_DESIGN_OPTIONS, *_COLOR_LABELS)
+    }
+
+
+def _valid_design_name(name):
+    return 0 < len(name) <= DESIGN_NAME_LIMIT and name.isprintable() and name == name.strip()
+
+
 def read_app_preferences(user):
     try:
         values = json.loads((user or {}).get("app_preferences") or "{}")
@@ -120,36 +160,79 @@ def read_app_preferences(user):
         values = {}
     if not isinstance(values, dict):
         values = {}
-    preferences = {
-        key: values[key] if isinstance(values.get(key), str) and values[key] in options else next(iter(options))
-        for key, options in _OPTIONS.items()
-    }
-    preferences.update({key: _normalize_color(values.get(key)) for key in _COLOR_LABELS})
-    if "table_color" not in values:
-        # 3.18.9 used a single color for both tables and the tile grids.
-        preferences["table_color"] = preferences["secondary_color"]
-    if preferences["background"] == "custom" and not preferences["background_color"]:
-        preferences["background"] = "standard"
-    return preferences
+    saved = values.get("saved_designs")
+    saved_designs = {}
+    if isinstance(saved, dict):
+        for name, snapshot in saved.items():
+            if _valid_design_name(name) and isinstance(snapshot, dict):
+                saved_designs[name] = _design_snapshot(_read_design(snapshot))
+            if len(saved_designs) >= SAVED_DESIGN_LIMIT:
+                break
+    return _read_options(values, _ACTION_FIELDS) | _read_design(values) | {"saved_designs": saved_designs}
 
 
-def validate_app_preferences(form, current, *, design):
-    option_fields = ("background", *_FONT_FIELDS) if design else _ACTION_FIELDS
+def _validate_options(form, current, fields):
     options = {
         key: form.get(key, current[key]) if key in _FONT_FIELDS else form.get(key)
-        for key in option_fields
+        for key in fields
     }
     if any(value not in _OPTIONS[key] for key, value in options.items()):
         raise ValueError("Bitte wähle für jede Einstellung eine gültige Option.")
-    values = current | options
+    return options
+
+
+def _validate_design_fields(form, current):
+    design = _validate_options(form, current, _DESIGN_OPTIONS)
+    for key, label in _COLOR_LABELS.items():
+        raw = form.get(key, current[key]).strip()
+        color = _normalize_color(raw)
+        if raw and not color:
+            raise ValueError(f"{label}: Bitte gib eine Farbe wie #ff69b4 ein.")
+        design[key] = color
+    if design["background"] == "custom" and not design["background_color"]:
+        raise ValueError("Bitte wähle eine eigene Hintergrundfarbe oder eine Vorlage.")
+    return design
+
+
+def _update_design(form, current):
+    action, _, preset_key = form.get("design_action", "save").partition(":")
+    saved = current["saved_designs"].copy()
+
+    if action == "reset":
+        return _read_design({}), saved
+    if action == "preset":
+        if preset_key not in DESIGN_PRESETS:
+            raise ValueError("Diese Designvorlage ist nicht verfügbar.")
+        return _read_design({"background": "custom", **DESIGN_PRESETS[preset_key][1]}), saved
+    if action in {"apply", "delete"}:
+        name = form.get("saved_design")
+        if name not in saved:
+            raise ValueError("Bitte wähle eines deiner gespeicherten Designs.")
+        if action == "apply":
+            return _read_design(saved[name]), saved
+        del saved[name]
+        return _read_design(current), saved
+    if action not in {"save", "store"}:
+        raise ValueError("Diese Designaktion ist nicht verfügbar.")
+
+    design = _validate_design_fields(form, current)
+    if action == "store":
+        name = form.get("design_name", "").strip()
+        if not _valid_design_name(name):
+            raise ValueError(f"Bitte gib einen Designnamen mit bis zu {DESIGN_NAME_LIMIT} Zeichen ein.")
+        if any(name.casefold() == existing.casefold() for existing in saved):
+            raise ValueError("Unter diesem Namen ist bereits ein Design gespeichert.")
+        if len(saved) >= SAVED_DESIGN_LIMIT:
+            raise ValueError(f"Du kannst bis zu {SAVED_DESIGN_LIMIT} eigene Designs speichern.")
+        saved[name] = _design_snapshot(design)
+    return design, saved
+
+
+def validate_app_preferences(form, current, *, design):
     if design:
-        for key, label in _COLOR_LABELS.items():
-            raw = form.get(key, current[key]).strip()
-            color = _normalize_color(raw)
-            if raw and not color:
-                raise ValueError(f"{label}: Bitte gib eine Farbe wie #ff69b4 ein.")
-            values[key] = color
-        if values["background"] == "custom" and not values["background_color"]:
-            raise ValueError("Bitte wähle eine eigene Hintergrundfarbe oder eine Vorlage.")
+        updated, saved = _update_design(form, current)
+        values = current | updated | {"saved_designs": saved}
+    else:
+        values = current | _validate_options(form, current, _ACTION_FIELDS)
     # Keep an explicit table reset so reading it cannot reapply the old combined color.
     return {key: value for key, value in values.items() if value or key == "table_color"}

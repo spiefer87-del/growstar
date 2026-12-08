@@ -11,6 +11,7 @@ from flask import (
     url_for,
 )
 
+from auth.app_design_presets import DESIGN_MESSAGES, DESIGN_NAME_LIMIT, DESIGN_PRESETS
 from auth.app_preferences import (
     ACTIONS,
     BACKGROUNDS,
@@ -18,6 +19,7 @@ from auth.app_preferences import (
     DEVICE_TILE_COLORS,
     ENV_TILE_COLORS,
     FONTS,
+    app_design_draft,
     read_app_preferences,
 )
 from auth.csrf import rotate_csrf_token, validate_csrf_token
@@ -92,24 +94,29 @@ def register(app):
     def account_preferences():
         design = request.endpoint == "app_design_page"
         title = "App-Design" if design else "App-Einstellungen"
+        preferences = read_app_preferences(g.current_user)
         error = None
         if request.method == "POST":
             if not validate_csrf_token(request.form.get("csrf_token")):
                 abort(400, "Ungültiges CSRF-Token")
+            action = request.form.get("design_action", "save").partition(":")[0] if design else "save"
             try:
                 update_app_preferences(g.current_user["id"], request.form, design=design)
             except ValueError as exc:
                 error = str(exc)
+                if design and action in {"save", "store"}:
+                    preferences = app_design_draft(request.form, preferences)
             else:
-                flash(f"{title} gespeichert.", "success")
+                flash(DESIGN_MESSAGES.get(action, f"{title} gespeichert."), "success")
                 return redirect(url_for(request.endpoint), code=303)
 
         return render_template(
-            "auth/app_preferences.html", preferences=read_app_preferences(g.current_user),
+            "auth/app_preferences.html", preferences=preferences,
             title=title, design=design,
             backgrounds=BACKGROUNDS, color_fields=COLOR_FIELDS,
             env_tile_colors=ENV_TILE_COLORS, device_tile_colors=DEVICE_TILE_COLORS,
             actions=ACTIONS, fonts=FONTS, error=error,
+            design_presets=DESIGN_PRESETS, design_name_limit=DESIGN_NAME_LIMIT,
         ), 400 if error else 200
 
     @app.post("/logout", endpoint="auth_logout")

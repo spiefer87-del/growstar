@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
+import json
 import os
 import sys
 import threading
@@ -18,6 +19,8 @@ from flask import Flask, url_for
 from werkzeug.routing import BuildError
 
 import db
+from auth.app_design_presets import DESIGN_PRESETS
+from auth.app_preferences import read_app_preferences
 from auth.database import ADMIN_ROLE_NAME, assign_role, create_user, get_user_by_id, init_auth_db, save_app_preferences
 from auth.middleware import install_auth
 from core.config import DEFAULT_CONFIG
@@ -284,6 +287,50 @@ def main():
             assert '--app-tile-font:' not in reset_design and '--app-tile-text-color:' not in reset_design
             assert '--app-system-font:Georgia, serif' in reset_design and '--app-secondary-color:#00ffff' in reset_design
             print("✅ Flächenfarben und Schriften je Konto gespeichert, alte Tabellenfarbe übernommen und einzeln zurückgesetzt")
+
+            theme_data = {"csrf_token": "test-csrf"}
+            name = "Nacht & Morgentau"
+            custom = dict(design, design_action="store", design_name=name, tile_fan_on_color="#556677")
+            assert editor.post(design_url, data=custom).status_code == 303
+            account_design = editor.get(design_url).text
+            assert "Nacht &amp; Morgentau" in account_design and "Nacht &amp; Morgentau" not in reader.get(design_url).text
+            assert '--app-appbar-color:#2b3146' in account_design and '--app-menu-color:#dad1e7' in account_design
+            duplicate = editor.post(design_url, data=dict(custom, design_name=name.upper(), background_color="#1199cc"))
+            assert duplicate.status_code == 400
+            assert "bereits ein Design gespeichert" in duplicate.text and 'value="#1199cc"' in duplicate.text
+            assert '#1199cc' not in editor.get(design_url).text
+            for key, (_, palette) in DESIGN_PRESETS.items():
+                assert editor.post(design_url, data=dict(theme_data, design_action=f"preset:{key}")).status_code == 303
+                themed_page = editor.get(design_url).text
+                assert f'--app-background-color:{palette["background_color"]}' in themed_page
+                assert 'name="tile_fan_on_color" value=""' in themed_page
+                if key == "waldlicht" and fixture_dir:
+                    Path(fixture_dir, 'app-design-preset.html').write_text(themed_page, encoding='utf-8')
+            assert reader.post(design_url, data=dict(theme_data, design_action="apply", saved_design=name)).status_code == 400
+            assert editor.post(design_url, data=dict(theme_data, design_action="preset:unbekannt")).status_code == 400
+            assert editor.post(design_url, data=dict(theme_data, design_action="apply", saved_design=name)).status_code == 303
+            restored = editor.get(station_url).text
+            assert '#556677' in restored and '--app-system-font:Georgia, serif' in restored
+            assert '--app-appbar-color:#2b3146' in restored and '--app-menu-color:#dad1e7' in restored
+            assert editor.post(design_url, data={"design_action": "reset"}).status_code == 400
+            assert editor.post(design_url, data=dict(theme_data, design_action="reset")).status_code == 303
+            standard_page = editor.get(design_url).text
+            active = read_app_preferences(get_user_by_id(editor_id))
+            defaults = read_app_preferences(None)
+            for key in defaults.keys() - {"saved_designs", "temperature_action", "humidity_action"}:
+                assert active[key] == defaults[key], key
+            assert active["temperature_action"] == "quick" and active["humidity_action"] == "chart"
+            assert set(active["saved_designs"]) == {name}
+            assert json.loads(get_user_by_id(editor_id)["app_preferences"])["table_color"] == ""
+            if fixture_dir:
+                Path(fixture_dir, 'app-design-saved.html').write_text(account_design, encoding='utf-8')
+                Path(fixture_dir, 'app-design-reset.html').write_text(standard_page, encoding='utf-8')
+            assert editor.post(design_url, data=dict(theme_data, design_action="apply", saved_design=name)).status_code == 303
+            assert '#556677' in editor.get(station_url).text
+            assert editor.post(design_url, data=dict(theme_data, design_action="delete", saved_design=name)).status_code == 303
+            assert not read_app_preferences(get_user_by_id(editor_id))["saved_designs"]
+            assert '#556677' in editor.get(station_url).text
+            print("✅ Vorlagen, eigene Designs, Kontotrennung und vollständiger App-Design-Reset geprüft")
 
             print("✅ Schreibrechte, getrennte Kachelwahl, Stationstrennung, Teilupdate, Wertebereich und veraltete Dialoge geprüft")
 

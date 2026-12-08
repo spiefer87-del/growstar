@@ -1,13 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} – Growstar{% endblock %}
 {% block body_class %}app-preferences-page{% endblock %}
-{% macro color_input(key, label, fallback, preview, scope='') %}
+{% macro color_input(key, label, fallback, preview, scope='', members=()) %}
 {% set value = preferences.get(key, '') %}
-<div class="app-color-control" data-color-field="{{ key }}" data-color-preview="{{ preview }}" data-color-scope="{{ scope }}">
+<div class="app-color-control"{% if members %} data-color-group="{{ members|join(' ') }}" hidden{% else %} data-color-field="{{ key }}" data-color-preview="{{ preview }}" data-color-scope="{{ scope }}"{% endif %}>
     <label for="color-{{ key }}">{{ label }}</label>
     <div class="app-color-row">
         <input type="color" value="{{ value or fallback }}" data-color-picker data-color-fallback="{{ fallback }}" aria-label="Farbwähler: {{ label }}{% if scope %}, {{ scope }}{% endif %}">
-        <input type="text" id="color-{{ key }}" name="{{ key }}" value="{{ value }}" data-color-text
+        <input type="text" id="color-{{ key }}"{% if not members %} name="{{ key }}"{% endif %} value="{{ value }}" data-color-text
                placeholder="Standard" pattern="#[0-9A-Fa-f]{6}" maxlength="7" spellcheck="false" autocapitalize="off" autocomplete="off">
         <button type="button" class="app-color-reset" data-color-reset aria-label="Farbe zurücksetzen: {{ label }}{% if scope %}, {{ scope }}{% endif %}">↺</button>
     </div>
@@ -32,6 +32,7 @@
     <p class="app-pref-notice" role="status">{{ message }}</p>
     {% endfor %}
     {% if error %}<p class="app-pref-error" role="alert">{{ error }}</p>{% endif %}
+    {% if design %}{% include 'partials/app_design_library.html' %}{% endif %}
     <form id="app-pref-form" class="app-pref-form" method="post" action="{{ url_for(request.endpoint) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         {% if design %}
@@ -45,11 +46,24 @@
             </select>
             <div class="app-color-grid">
                 {{ color_input('background_color', 'Eigene Hintergrundfarbe', color_fields.background_color[1], 'background') }}
-                {% for key in ('settings_panel_color', 'settings_input_color', 'appbar_color', 'menu_color', 'secondary_color', 'table_color', 'button_color', 'station_card_color') %}
+                {{ color_input('menu_surfaces', 'Menüleiste und Aufklappmenü', color_fields.appbar_color[1], '',
+                               members=('appbar_color', 'menu_color')) }}
+                {{ color_input('panel_surfaces', 'Einstellungsblöcke und Tabellen', color_fields.settings_panel_color[1], '',
+                               members=('settings_panel_color', 'table_color')) }}
+                {% for key in ('settings_input_color', 'secondary_color', 'button_color', 'station_card_color') %}
                     {% set label, fallback = color_fields[key] %}
                     {{ color_input(key, label, fallback, key.removesuffix('_color').replace('_', '-')) }}
                 {% endfor %}
             </div>
+            <details class="app-color-details">
+                <summary>Einzelfarben für Menü und Flächen</summary>
+                <div class="app-color-grid">
+                    {% for key in ('appbar_color', 'menu_color', 'settings_panel_color', 'table_color') %}
+                    {% set label, fallback = color_fields[key] %}
+                    {{ color_input(key, label, fallback, key.removesuffix('_color').replace('_', '-')) }}
+                    {% endfor %}
+                </div>
+            </details>
         </fieldset>
         <fieldset>
             <legend>Schrift</legend>
@@ -119,9 +133,20 @@
             {% endif %}
             <button type="submit">Speichern</button>
         </div>
+        {% if design %}
+        <fieldset>
+            <legend>Eigenes Design speichern</legend>
+            <label for="design-name">Name des Designs</label>
+            <input id="design-name" class="app-design-name" name="design_name" type="text" maxlength="{{ design_name_limit }}"
+                   value="{{ request.form.get('design_name', '') if error else '' }}">
+            <div class="app-pref-actions app-design-snapshot">
+                <button type="submit" name="design_action" value="store">Als eigenes Design speichern</button>
+            </div>
+        </fieldset>
+        {% endif %}
     </form>
 </main>
 {% endblock %}
 {% block scripts %}
-{% if design %}<script defer src="{{ url_for('static', filename='js/app-colors.js') }}?v=3.18.9"></script>{% endif %}
+{% if design %}<script defer src="{{ url_for('static', filename='js/app-colors.js') }}?v=3.18.13"></script>{% endif %}
 {% endblock %}

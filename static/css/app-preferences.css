@@ -43,6 +43,40 @@ body[data-app-background="custom"] .design-navigation { --design-navigation-ink:
 .design-navigation a:hover { text-decoration: underline; }
 .app-preferences p, .climate-quick p { margin: 5px 0 12px; color: #aab8ca; overflow-wrap: anywhere; }
 .app-pref-form { display: grid; gap: 16px; }
+.app-design-library { margin-bottom: 16px; }
+.app-design-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr));
+    gap: 8px;
+}
+.app-design-preset {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid #53627a;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+.app-design-preset:hover strong { text-decoration: underline; }
+.app-design-swatches {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    min-height: 23px;
+    overflow: hidden;
+    border: 1px solid #64748b;
+    border-radius: 6px;
+}
+.app-design-saved, .app-design-reset, .app-design-snapshot { margin-top: 12px; }
+.app-pref-actions button.app-design-secondary {
+    background: transparent;
+    border-color: currentColor;
+    color: inherit;
+}
 .app-pref-form fieldset {
     min-width: 0;
     margin: 0;
@@ -53,7 +87,7 @@ body[data-app-background="custom"] .design-navigation { --design-navigation-ink:
 }
 .app-pref-form legend { padding: 0 6px; font-weight: 700; }
 .app-pref-form label, .climate-quick label { display: block; margin: 5px 0; font-weight: 650; }
-.app-pref-form select, .climate-quick input {
+.app-pref-form select, .app-pref-form .app-design-name, .climate-quick input {
     box-sizing: border-box;
     width: 100%;
     min-height: 44px;
@@ -171,7 +205,7 @@ body[data-app-colors~="settings-panel"] .app-pref-form :is(fieldset, legend) {
 }
 body[data-app-colors~="settings-panel"] .app-pref-form legend { border-radius: 6px; }
 body[data-app-colors~="settings-panel"] .app-pref-form fieldset p { color: inherit; }
-body[data-app-colors~="settings-input"] .app-pref-form :is(select, .app-color-row input, .app-color-reset) {
+body[data-app-colors~="settings-input"] .app-pref-form :is(select, .app-design-name, .app-color-row input, .app-color-reset) {
     background-color: var(--app-settings-input-color);
     color: var(--app-system-text-color, var(--app-settings-input-ink));
     color-scheme: normal;

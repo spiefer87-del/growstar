@@ -1,27 +1,32 @@
-Growstar 3.18.12 – Gemeinsamer Menüpunkt für App- und Dashboard-Design
-Basis ist GitHub main (19492b6, Growstar 3.18.11) vom 07.12.2026.
+Growstar 3.18.13 – Designvorlagen, eigene Designs und Standard-Reset
+Basis ist GitHub main (cc246f4, Growstar 3.18.12) vom 08.12.2026.
 
-Einstellungen → App & Dashboard → Design
-- App-Design enthält Hintergrund, Flächenfarben, Schriften und Kachelfarben.
-- Dashboard-Design enthält Sichtbarkeit, Reihenfolge und Namen der Zusatzgeräte
-  der gewählten Station. Der Bereich verwendet die bisherigen Stationsrechte.
+Öffne Einstellungen → App & Dashboard → Design → App-Design.
 
-Einstellungen → App & Dashboard → App-Einstellungen
-- Temperatur- und Luftfeuchtigkeitskacheln öffnen je nach Auswahl ihr Diagramm
-  oder das Schnellmenü.
+- Designvorlagen wie Waldlicht, Tiefsee, Kupferabend und Amethyst werden
+  durch Antippen übernommen. Speichere zuerst ein eigenes Design, wenn du
+  den aktuellen Stand später erneut verwenden möchtest.
+- Unter „Hintergrund und Flächen“ lassen sich obere Menüleiste und
+  Aufklappmenü sowie Einstellungsblöcke und Tabellen jeweils gemeinsam färben.
+  Unter „Einzelfarben für Menü und Flächen“ sind die Einzelregler erreichbar.
+  Unterschiedliche vorhandene Farben werden übernommen.
+- „Als eigenes Design speichern“ speichert und übernimmt die aktuellen
+  Farben und Schriften unter dem eingegebenen Namen. Eigene Vorlagen sind
+  am Seitenanfang auswählbar und gelten für das jeweilige Benutzerkonto.
+- „Auf Growstar-Standard zurücksetzen“ stellt die Standardfarben und
+  Standardschriften wieder her. Eigene Vorlagen, Kachelaktionen und
+  stationsbezogene Kachelanordnungen bleiben gespeichert.
 
-Vorhandene Farben, Schriften und Kachelaktionen werden übernommen.
-
-Das ZIP enthält alle geänderten Dateien und setzt Growstar 3.18.11 voraus.
+Das ZIP enthält alle geänderten Dateien und setzt Growstar 3.18.12 voraus.
 Falls der Patch noch auf GitHub übertragen werden soll, entpacke ihn in
 einen sauberen Checkout von main und committe die enthaltenen Dateien.
 
-Sobald Version 3.18.12 auf GitHub main liegt, führe auf dem Raspberry Pi aus:
+Sobald Version 3.18.13 auf GitHub main liegt, führe auf dem Raspberry Pi aus:
 
 cd ~/growstar &&
 git switch main &&
 git pull --ff-only origin main &&
-test -f core/releases/r_3_18_12_app_design_navigation.py &&
+test -f core/releases/r_3_18_13_app_design_presets.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
