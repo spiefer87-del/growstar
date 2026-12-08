@@ -306,6 +306,8 @@ def main():
                 assert 'name="tile_fan_on_color" value=""' in themed_page
                 if key == "waldlicht" and fixture_dir:
                     Path(fixture_dir, 'app-design-preset.html').write_text(themed_page, encoding='utf-8')
+                if key == "sandstein" and fixture_dir:
+                    Path(fixture_dir, 'app-design-sandstein.html').write_text(themed_page, encoding='utf-8')
             assert reader.post(design_url, data=dict(theme_data, design_action="apply", saved_design=name)).status_code == 400
             assert editor.post(design_url, data=dict(theme_data, design_action="preset:unbekannt")).status_code == 400
             assert editor.post(design_url, data=dict(theme_data, design_action="apply", saved_design=name)).status_code == 303

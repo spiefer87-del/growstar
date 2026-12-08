@@ -26,6 +26,7 @@ const {chromium} = require('playwright');
                     designWrites.push(form);
                     fixture = {
                         'preset:waldlicht': 'app-design-preset.html',
+                        'preset:sandstein': 'app-design-sandstein.html',
                         store: 'app-design-saved.html',
                         reset: 'app-design-reset.html',
                     }[form.get('design_action')] || fixture;
@@ -287,6 +288,20 @@ const {chromium} = require('playwright');
         assert.equal(await page.locator('#app-background').inputValue(), 'standard');
         assert.equal(await page.locator('#tile_font').inputValue(), 'standard');
         assert.equal(await page.locator('#saved-design').inputValue(), 'Nacht & Morgentau');
+        assert(await widthFits());
+
+        const presets = page.locator('.app-design-preset');
+        assert.deepEqual(await presets.locator('strong').allTextContents(), [
+            'Waldlicht', 'Tiefsee', 'Kupferabend', 'Amethyst',
+            'Sandstein', 'Nordlicht', 'Kirschholz', 'Mondstaub',
+        ]);
+        await presets.getByText('Sandstein', {exact: true}).click();
+        assert.equal(designWrites[3].get('design_action'), 'preset:sandstein');
+        await page.locator('#color-panel_surfaces').waitFor();
+        assert.equal(await style('.app-design-library fieldset', 'backgroundColor'), 'rgb(231, 216, 192)');
+        assert.equal(await style('.app-design-preset:first-child', 'color'), 'rgb(0, 0, 0)');
+        assert.equal(await style('[data-preview-tile="outside"]', 'backgroundColor'), 'rgb(198, 167, 119)');
+        assert.equal(await style('[data-preview-tile="outside"]', 'color'), 'rgb(0, 0, 0)');
         assert(await widthFits());
         assert.deepEqual(errors, []);
         console.log('✅ Mobil: Farbgruppen, Vorlagen, eigenes Design, Standard-Reset und Stationsdashboard geprüft');

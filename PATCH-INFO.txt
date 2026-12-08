@@ -1,32 +1,26 @@
-Growstar 3.18.13 – Designvorlagen, eigene Designs und Standard-Reset
-Basis ist GitHub main (cc246f4, Growstar 3.18.12) vom 08.12.2026.
+Growstar 3.18.14 – Vier weitere App-Designvorlagen
+Basis ist GitHub main (b1f1144, Growstar 3.18.13) vom 08.12.2026.
 
 Öffne Einstellungen → App & Dashboard → Design → App-Design.
 
-- Designvorlagen wie Waldlicht, Tiefsee, Kupferabend und Amethyst werden
-  durch Antippen übernommen. Speichere zuerst ein eigenes Design, wenn du
-  den aktuellen Stand später erneut verwenden möchtest.
-- Unter „Hintergrund und Flächen“ lassen sich obere Menüleiste und
-  Aufklappmenü sowie Einstellungsblöcke und Tabellen jeweils gemeinsam färben.
-  Unter „Einzelfarben für Menü und Flächen“ sind die Einzelregler erreichbar.
-  Unterschiedliche vorhandene Farben werden übernommen.
-- „Als eigenes Design speichern“ speichert und übernimmt die aktuellen
-  Farben und Schriften unter dem eingegebenen Namen. Eigene Vorlagen sind
-  am Seitenanfang auswählbar und gelten für das jeweilige Benutzerkonto.
-- „Auf Growstar-Standard zurücksetzen“ stellt die Standardfarben und
-  Standardschriften wieder her. Eigene Vorlagen, Kachelaktionen und
-  stationsbezogene Kachelanordnungen bleiben gespeichert.
+- Sandstein verwendet helle Sandtöne und warmes Anthrazit.
+- Nordlicht setzt auf dunkles Petrol und leuchtendes Mint.
+- Kirschholz kombiniert Bordeaux und Rosé.
+- Mondstaub verbindet Graphit und Silber mit Eisblau.
 
-Das ZIP enthält alle geänderten Dateien und setzt Growstar 3.18.12 voraus.
+Insgesamt stehen jetzt acht Designvorlagen zur Auswahl. Ein Tipp auf eine
+Vorlage übernimmt ihre Farben.
+
+Das ZIP enthält alle geänderten Dateien und setzt Growstar 3.18.13 voraus.
 Falls der Patch noch auf GitHub übertragen werden soll, entpacke ihn in
 einen sauberen Checkout von main und committe die enthaltenen Dateien.
 
-Sobald Version 3.18.13 auf GitHub main liegt, führe auf dem Raspberry Pi aus:
+Sobald Version 3.18.14 auf GitHub main liegt, führe auf dem Raspberry Pi aus:
 
 cd ~/growstar &&
 git switch main &&
 git pull --ff-only origin main &&
-test -f core/releases/r_3_18_13_app_design_presets.py &&
+test -f core/releases/r_3_18_14_more_app_design_presets.py &&
 sudo systemctl restart growstar &&
 sudo systemctl status growstar --no-pager -l
 
