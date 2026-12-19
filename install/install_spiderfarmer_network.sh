@@ -112,11 +112,17 @@ PY
 install -o root -g root -m 0644 "${TMP_SERVICE}" "${SERVICE_DEST}"
 systemctl daemon-reload
 
+# Upgrade an existing enabled bridge without replacing its unit or certificates.
+# A later network retry must pull the bridge back into the start transaction.
+if [[ "$(systemctl is-enabled growstar-spiderfarmer.service 2>/dev/null || true)" == "enabled" ]]; then
+    systemctl add-wants "${SERVICE_NAME}" growstar-spiderfarmer.service
+fi
+
 if command -v systemd-analyze >/dev/null; then
     systemd-analyze verify "${SERVICE_DEST}" >/dev/null
 fi
 
-echo "🔎 Prüfe Ethernet-Uplink, AP-Fähigkeit und Shelly-Provisionierungsziel ..."
+echo "🔎 Prüfe Ethernet, AP-Fähigkeit, Provisionierungsziel und nftables-Regeln ..."
 if ! "${HELPER_DEST}" preflight \
     --config "${CONFIG_PATH}" \
     --state "${STATE_PATH}" \

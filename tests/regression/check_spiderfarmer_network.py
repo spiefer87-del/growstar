@@ -164,9 +164,9 @@ def test_no_legacy_network_mutation():
 
 
 def test_release_contract():
-    release_text = read("core/release.py")
+    release_text = read("core/releases/legacy.py")
     hardware_test = read("tests/regression/check_hardware_provisioning_wifi.py")
-    require('"version": "3.11.1"' in release_text and '"phase": "SF.1N"' in release_text, "Growstar-Release ist auf 3.11.1 / SF.1N angehoben")
+    require('"version": "3.11.1"' in release_text and '"phase": "SF.1N"' in release_text, "Release-Historie enthält 3.11.1 / SF.1N")
     require('== "3.11.1"' in hardware_test and '== "SF.1N"' in hardware_test, "Shelly-Kompatibilitätsregression folgt dem neuen Release statt wieder rot zu werden")
     require('== "3.11.0"' in hardware_test and '"Phase SF.1 bleibt direkt' in hardware_test, "Shelly-Regression schützt die direkte 3.11.0-/SF.1-Historie")
 

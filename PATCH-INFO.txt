@@ -1,25 +1,44 @@
-Growstar 3.18.16 – App-Design für die Grow-Werkzeuge
-Basis ist GitHub main (1f780d9, Growstar 3.18.15) vom 08.12.2026.
+Growstar 3.18.18 – Spider Farmer nach Stromausfall
+Basis ist GitHub main af80df6, Growstar 3.18.16 vom 08.12.2026.
+Das Update kann direkt auf 3.18.16 installiert werden. Pico 3.18.17 ist separat.
 
-Unter Grow Control folgen die Karten für Profile, Design, Grow Intelligence,
-Diagramme und Energie jetzt dem gewählten App-Design.
+Wenn Router, DNS, Ethernet oder der Access Point beim Hochfahren noch
+nicht bereit sind, startet systemd den Spider-Farmer-Netzwerkdienst nach
+20 Sekunden erneut. Die bereits aktivierte Bridge startet bei erfolgreichem
+Netzwerkstart mit. Bei fehlender Konfiguration oder fehlenden Zugangsdaten
+bricht die Prüfung ab. Die Ursache steht im Journal.
 
-Der vorhandene Regler „Karten in der Grow-Control-Übersicht“ färbt die
-Stationskarten und die Grow-Werkzeuge. Ist dieser Regler leer, verwenden die
-Grow-Werkzeuge die Sekundärfarbe der Einstellungsblöcke, sofern sie gesetzt ist.
-Die Akzentflächen verwenden die Buttonfarbe.
+Vor dem Einschalten des Access Points richtet der Dienst die Umleitung
+zur Bridge ein und prüft das Ziel. Eine bereits direkt aufgebaute Verbindung
+aus dem SF-WLAN auf TCP-Port 8883 wird beim nächsten Datenpaket zurückgesetzt,
+damit der Controller sich über die lokale Bridge verbindet.
 
-Das ZIP enthält alle geänderten Dateien und setzt Growstar 3.18.15 voraus.
-Falls der Patch noch auf GitHub übertragen werden soll, entpacke ihn in
-einen sauberen Checkout von main und committe die enthaltenen Dateien.
+Installation auf dem Raspberry Pi
 
-Sobald Version 3.18.16 auf GitHub main liegt, führe auf dem Raspberry Pi aus:
+1. Den Inhalt des ZIP unter Beibehaltung der Ordnerstruktur auf GitHub
+   in den Branch main übernehmen.
+2. Per LAN oder Raspberry Pi Connect über LAN ausführen. Beim Neustart
+   werden Growstar und das Spider-Farmer-WLAN kurz unterbrochen.
 
 cd ~/growstar &&
 git switch main &&
 git pull --ff-only origin main &&
-test -f core/releases/r_3_18_16_grow_tools_theme.py &&
-sudo systemctl restart growstar &&
-sudo systemctl status growstar --no-pager -l
+test -f core/releases/r_3_18_18_sf_boot_recovery_1.py &&
+sudo bash install/install_spiderfarmer_network.sh &&
+sudo systemctl restart growstar-spiderfarmer-network.service growstar-spiderfarmer.service growstar.service &&
+systemctl is-active growstar-spiderfarmer-network.service growstar-spiderfarmer.service growstar.service
 
-Lade anschließend Growstar im Browser neu.
+3. Alle drei Dienste sollten „active“ melden. In der Geräteübersicht prüfen,
+   ob die Zeitstempel von D734 und C5B8 fortlaufen. In Zelt 2 müssen wieder
+   Luftfeuchte und VPD erscheinen. Die bisherige Freigabeprüfung für LIVE gilt.
+
+Der Netzwerkinstaller übernimmt die vorhandene Konfiguration und installiert
+den Helper und die systemd-Unit außerhalb des Repositorys. Er verknüpft eine
+bereits aktivierte Bridge mit dem Netzwerkdienst. Die Bridge nutzt ihre
+vorhandenen Zertifikate. An den Picos ist kein Eingriff erforderlich.
+
+Bei einem weiteren Ausfall vor einem manuellen Neustart prüfen
+
+systemctl show growstar-spiderfarmer-network.service -p ActiveState -p Result -p NRestarts -p Wants
+sudo nft list chain ip growstar_sf_nat prerouting
+sudo journalctl -b -u growstar-spiderfarmer-network.service -u growstar-spiderfarmer.service -n 40 --no-pager

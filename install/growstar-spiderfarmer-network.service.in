@@ -12,7 +12,11 @@ Environment="GROWSTAR_SF_NETWORK_CONFIG=__SF_NETWORK_CONFIG__"
 Environment="GROWSTAR_SF_NETWORK_STATE=__SF_NETWORK_STATE__"
 ExecStart=/usr/local/libexec/growstar-spiderfarmer-network start
 ExecStop=/usr/local/libexec/growstar-spiderfarmer-network stop
-TimeoutStartSec=60
+# Retry preflight when the router, DHCP or DNS starts later than the Pi.
+Restart=on-failure
+RestartPreventExitStatus=1 2
+RestartSec=20s
+TimeoutStartSec=120
 TimeoutStopSec=45
 
 # Root is required only for NetworkManager/nftables. The executable is fixed,

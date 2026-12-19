@@ -48,6 +48,10 @@ class NetworkError(RuntimeError):
     pass
 
 
+class NetworkNotReady(NetworkError):
+    """The router or uplink may still be starting after a power outage."""
+
+
 def _json_out(payload, exit_code=0):
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     raise SystemExit(exit_code)
@@ -293,15 +297,15 @@ def _upstream_route_device(host, port):
             socket.SOCK_STREAM,
         )
     except OSError as exc:
-        raise NetworkError(f"Spider-Farmer-Cloud kann nicht aufgelöst werden: {exc}") from exc
+        raise NetworkNotReady(f"Spider-Farmer-Cloud kann nicht aufgelöst werden: {exc}") from exc
 
     if not infos:
-        raise NetworkError("Spider-Farmer-Cloud liefert keine IPv4-Adresse")
+        raise NetworkNotReady("Spider-Farmer-Cloud liefert keine IPv4-Adresse")
 
     address = infos[0][4][0]
     completed = _ip("route", "get", address, check=False)
     if completed.returncode != 0:
-        raise NetworkError("Route zur Spider-Farmer-Cloud konnte nicht ermittelt werden")
+        raise NetworkNotReady("Route zur Spider-Farmer-Cloud konnte nicht ermittelt werden")
 
     parts = completed.stdout.split()
     if "dev" not in parts:
@@ -368,6 +372,8 @@ def preflight(config, project_dir: Path):
     uplink = config["uplink_device"]
 
     uplink_state = _device_state(uplink)
+    # "30 (disconnected)" also contains the word "connected".
+    connected = uplink_state.partition(" ")[0] in ("100", "connected")
     uplink_addresses = _device_addresses(uplink)
     default_route = _default_route_device()
     cloud_route = _upstream_route_device(
@@ -378,7 +384,7 @@ def preflight(config, project_dir: Path):
     provisioning = _provisioning_guard(project_dir, config["ssid"])
 
     problems = []
-    if "connected" not in uplink_state:
+    if not connected:
         problems.append(f"{uplink} ist nicht verbunden")
     if not uplink_addresses:
         problems.append(f"{uplink} besitzt keine IPv4-Adresse")
@@ -399,7 +405,7 @@ def preflight(config, project_dir: Path):
         "read_only_bridge": True,
         "wifi_device": wifi,
         "uplink_device": uplink,
-        "uplink_connected": "connected" in uplink_state,
+        "uplink_connected": connected,
         "uplink_addresses": uplink_addresses,
         "default_route_device": default_route,
         "cloud_route_device": cloud_route,
@@ -501,7 +507,27 @@ def nft_rules(config):
     upstream_port = int(config["upstream_port"])
     bridge_port = int(config["bridge_port"])
 
-    return f"""delete table ip {NFT_NAT_TABLE}\ndelete table inet {NFT_GUARD_TABLE}\nadd table ip {NFT_NAT_TABLE}\nadd chain ip {NFT_NAT_TABLE} prerouting {{ type nat hook prerouting priority dstnat; policy accept; }}\nadd rule ip {NFT_NAT_TABLE} prerouting iifname \"{wifi}\" tcp dport {upstream_port} redirect to :{bridge_port}\nadd table inet {NFT_GUARD_TABLE}\nadd chain inet {NFT_GUARD_TABLE} input {{ type filter hook input priority -10; policy accept; }}\nadd rule inet {NFT_GUARD_TABLE} input iifname \"{wifi}\" ct state established,related accept\nadd rule inet {NFT_GUARD_TABLE} input iifname \"{wifi}\" udp dport {{ 53, 67 }} accept\nadd rule inet {NFT_GUARD_TABLE} input iifname \"{wifi}\" tcp dport {{ 53, {bridge_port} }} accept\nadd rule inet {NFT_GUARD_TABLE} input iifname \"{wifi}\" ip protocol icmp icmp type echo-request accept\nadd rule inet {NFT_GUARD_TABLE} input iifname \"{wifi}\" reject with icmpx type admin-prohibited\nadd chain inet {NFT_GUARD_TABLE} forward {{ type filter hook forward priority -10; policy accept; }}\nadd rule inet {NFT_GUARD_TABLE} forward iifname \"{wifi}\" ip daddr 10.0.0.0/8 reject with icmp type admin-prohibited\nadd rule inet {NFT_GUARD_TABLE} forward iifname \"{wifi}\" ip daddr 172.16.0.0/12 reject with icmp type admin-prohibited\nadd rule inet {NFT_GUARD_TABLE} forward iifname \"{wifi}\" ip daddr 192.168.0.0/16 reject with icmp type admin-prohibited\n"""
+    # "add table" is idempotent. Replace just our two tables in one transaction.
+    return f"""add table ip {NFT_NAT_TABLE}
+add table inet {NFT_GUARD_TABLE}
+delete table ip {NFT_NAT_TABLE}
+delete table inet {NFT_GUARD_TABLE}
+add table ip {NFT_NAT_TABLE}
+add chain ip {NFT_NAT_TABLE} prerouting {{ type nat hook prerouting priority dstnat; policy accept; }}
+add rule ip {NFT_NAT_TABLE} prerouting iifname "{wifi}" tcp dport {upstream_port} redirect to :{bridge_port}
+add table inet {NFT_GUARD_TABLE}
+add chain inet {NFT_GUARD_TABLE} input {{ type filter hook input priority -10; policy accept; }}
+add rule inet {NFT_GUARD_TABLE} input iifname "{wifi}" ct state established,related accept
+add rule inet {NFT_GUARD_TABLE} input iifname "{wifi}" udp dport {{ 53, 67 }} accept
+add rule inet {NFT_GUARD_TABLE} input iifname "{wifi}" tcp dport {{ 53, {bridge_port} }} accept
+add rule inet {NFT_GUARD_TABLE} input iifname "{wifi}" ip protocol icmp icmp type echo-request accept
+add rule inet {NFT_GUARD_TABLE} input iifname "{wifi}" reject with icmpx type admin-prohibited
+add chain inet {NFT_GUARD_TABLE} forward {{ type filter hook forward priority -10; policy accept; }}
+add rule inet {NFT_GUARD_TABLE} forward iifname "{wifi}" tcp dport {upstream_port} reject with tcp reset
+add rule inet {NFT_GUARD_TABLE} forward iifname "{wifi}" ip daddr 10.0.0.0/8 reject with icmp type admin-prohibited
+add rule inet {NFT_GUARD_TABLE} forward iifname "{wifi}" ip daddr 172.16.0.0/12 reject with icmp type admin-prohibited
+add rule inet {NFT_GUARD_TABLE} forward iifname "{wifi}" ip daddr 192.168.0.0/16 reject with icmp type admin-prohibited
+"""
 
 
 def _delete_firewall():
@@ -510,23 +536,23 @@ def _delete_firewall():
 
 
 def _install_firewall(config):
-    # Deleting non-existent tables in a single nft batch would abort the batch,
-    # therefore cleanup is done best-effort first and creation is then atomic.
-    _delete_firewall()
-    script = nft_rules(config)
-    # The creation batch intentionally contains no delete commands.
-    script = "\n".join(
-        line
-        for line in script.splitlines()
-        if not line.startswith("delete table")
-    ) + "\n"
-    _nft(script)
+    # Existing direct cloud connections can predate the NAT rule when the AP
+    # autoconnects at boot. Only those still forwarded on the SF port get a
+    # TCP reset. New redirected connections use INPUT and the local bridge.
+    _nft(nft_rules(config))
 
 
-def _firewall_active():
-    nat = _nft(None, "list", "table", "ip", NFT_NAT_TABLE, check=False)
+def _firewall_active(config):
+    nat = _nft(None, "-n", "list", "chain", "ip", NFT_NAT_TABLE, "prerouting", check=False)
     guard = _nft(None, "list", "table", "inet", NFT_GUARD_TABLE, check=False)
-    return nat.returncode == 0 and guard.returncode == 0
+    redirect = (
+        f'iifname "{config["wifi_device"]}" tcp dport {config["upstream_port"]} '
+        f'redirect to :{config["bridge_port"]}'
+    )
+    return (
+        nat.returncode == 0 and guard.returncode == 0
+        and any(" ".join(line.split()) == redirect for line in nat.stdout.splitlines())
+    )
 
 
 def _load_state(path: Path):
@@ -570,7 +596,7 @@ def _restore_previous(config, state):
 def start(config, project_dir: Path, state_path: Path):
     check = preflight(config, project_dir)
     if not check["success"]:
-        raise NetworkError("; ".join(check["problems"]))
+        raise NetworkNotReady("; ".join(check["problems"]))
 
     state = _load_state(state_path)
     current = _device_connection(config["wifi_device"])
@@ -595,30 +621,25 @@ def start(config, project_dir: Path, state_path: Path):
 
     try:
         _ensure_profile(config)
-        _nmcli(
-            "--wait",
-            "35",
-            "connection",
-            "up",
-            "id",
-            config["connection_name"],
-            "ifname",
-            config["wifi_device"],
-            timeout=START_TIMEOUT,
-        )
+        _install_firewall(config)
+        if not _firewall_active(config):
+            raise NetworkError("Spider-Farmer-Firewall/Redirect konnte nicht bestätigt werden")
+        try:
+            _nmcli(
+                "--wait", "35", "connection", "up", "id", config["connection_name"],
+                "ifname", config["wifi_device"], timeout=START_TIMEOUT,
+            )
+        except NetworkError as exc:
+            raise NetworkNotReady(f"Access Point noch nicht bereit: {exc}") from exc
 
         current = _device_connection(config["wifi_device"])
         addresses = _device_addresses(config["wifi_device"])
         if current != config["connection_name"]:
-            raise NetworkError("Spider-Farmer-Access-Point wurde nicht als aktive Verbindung bestätigt")
+            raise NetworkNotReady("Spider-Farmer-Access-Point wurde nicht als aktive Verbindung bestätigt")
         if config["address"] not in addresses:
-            raise NetworkError(
+            raise NetworkNotReady(
                 "Spider-Farmer-Access-Point besitzt nicht die erwartete IPv4-Adresse"
             )
-
-        _install_firewall(config)
-        if not _firewall_active():
-            raise NetworkError("Spider-Farmer-Firewall/Redirect konnte nicht bestätigt werden")
 
         state.update(
             {
@@ -698,7 +719,7 @@ def status(config, state_path: Path):
     state = _load_state(state_path)
     current = _device_connection(config["wifi_device"])
     addresses = _device_addresses(config["wifi_device"])
-    firewall = _firewall_active()
+    firewall = _firewall_active(config)
     active = (
         current == config["connection_name"]
         and config["address"] in addresses
@@ -770,6 +791,9 @@ def main():
 
         if args.action == "preflight":
             result = preflight(config, project_dir)
+            if result["success"]:
+                # Validate the batch on the Pi without changing active rules.
+                _run([_require_binary("nft"), "--check", "-f", "-"], input_text=nft_rules(config))
             _json_out(result, 0 if result["success"] else 1)
         if args.action == "start":
             _json_out(start(config, project_dir, state_path))
@@ -783,6 +807,9 @@ def main():
 
         raise NetworkError("Nicht unterstützte Aktion")
 
+    except NetworkNotReady as exc:
+        # EX_TEMPFAIL distinguishes a delayed network from a configuration error.
+        _json_out({"success": False, "error": str(exc)}, 75 if args.action == "start" else 1)
     except NetworkError as exc:
         _json_out({"success": False, "error": str(exc)}, 1)
 

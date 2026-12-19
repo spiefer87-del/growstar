@@ -40,4 +40,4 @@ ReadWritePaths=__SF_STATE_DIR__
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target growstar-spiderfarmer-network.service
