@@ -3,26 +3,25 @@
 Growstar liest die GrowCam C4 (VSC-GCC4) direkt im lokalen Netzwerk. Dafür
 wird weder die VIVOSUN-Cloud noch ein VIVOSUN-Kontokennwort benötigt.
 
-## Bestätigte Verbindung
+## Lokalen Zugang einrichten
 
-- Kamera-IP: die lokale IPv4-Adresse der Kamera
-- RTSP-Port: `554`
-- RTSP-Pfad: `/live/ch00_0`
-- Benutzer: `admin`
-- Kennwort: leer (wird von Growstar nicht gespeichert)
-- Transport: RTSP über TCP
-- bestätigtes Kamerabild: HEVC, 2560 × 1440 Pixel, 15 Bilder/s
+1. Unter **Verbindungen → Kamera-Verbindungen** die lokale IP der jeweiligen
+   Kamera mit der aktuellen Router-Zuordnung abgleichen.
+2. Port, Pfad, lokalen RTSP-Benutzernamen und gegebenenfalls das lokale
+   Gerätekennwort eintragen. Das VIVOSUN-Kontokennwort gehört ausschließlich
+   zur Hersteller-App. Für das bisher getestete C4-Modell waren TCP-Port
+   `554` und der Pfad `/live/ch00_0` eingerichtet.
+3. **Speichern & testen** prüft ein einzelnes Bild, auch bei deaktivierter
+   Kamera. Das Testbild wird verworfen. Ein leeres Kennwortfeld behält ein
+   gespeichertes Kennwort. Zum Löschen den dafür vorgesehenen Haken setzen.
+4. Unter **Pflanzenmanagement → Kamera** bei Bedarf die automatischen
+   Standbilder wieder aktivieren.
 
-Die Kamera-IP sollte im Router per DHCP-Reservierung fest der GrowCam
-zugeordnet werden. Port 554 darf nicht ins Internet weitergeleitet werden.
-
-## Einrichtung
-
-1. In Growstar **Pflanzenmanagement → Kamera** öffnen.
-2. Kamera-IP, Port `554`, Pfad `/live/ch00_0`, Benutzer `admin`, Station und
-   Standbildintervall eintragen.
-3. **Automatische Aufnahmen aktivieren** einschalten und speichern.
-4. Mit **Jetzt aufnehmen** die Verbindung sofort prüfen.
+Lokale Kennwörter stehen im Klartext in der nur für das Dienstkonto
+lesbaren und schreibbaren `instance/growcam.json` (Dateimodus 0600).
+Die Datei enthält private Zugangsdaten und gehört weder in Git noch in
+Support-Nachrichten. Growstar übergibt den kennworthaltigen Eingang über
+die Standardeingabe an FFmpeg.
 
 Growstar überschreibt bei jeder Aufnahme ausschließlich
 `instance/growcam/latest.jpg`. Dadurch entsteht kein unbegrenztes Archiv.
@@ -68,28 +67,14 @@ Medien-Explorer lassen sie sich ansehen, herunterladen und einzeln löschen.
 Die MP4-Erstellung läuft im Hintergrund, damit der Growstar-Webserver währenddessen
 erreichbar bleibt.
 
-## Diagnose auf dem Raspberry Pi
+## Abgelehnte Anmeldung
 
-```bash
-timeout 12 ffprobe \
-  -v error \
-  -rtsp_transport tcp \
-  -select_streams v:0 \
-  -show_entries stream=codec_name,width,height,r_frame_rate \
-  -of default=noprint_wrappers=1 \
-  'rtsp://admin:@192.168.178.122:554/live/ch00_0'
-```
-
-Die Beispiel-IP ist durch die tatsächliche reservierte Kamera-IP zu ersetzen.
-
-Wenn `401 Unauthorized` zurückkommt, antwortet ein RTSP-Dienst, verweigert
-aber den bisherigen Zugang. Das beweist weder ein geändertes Kennwort noch
-eine bestimmte Firmwareänderung. Zuerst in der VIVOSUN-App prüfen, ob beide
-Kameras live erreichbar sind und welche lokalen IP-Adressen sie aktuell haben.
-Auf dem Raspberry Pi die eingetragene IP und den obigen Test für jede Kamera
-separat prüfen; danach bei unveränderter IP den RTSP-Pfad in der
-Growstar-Verbindungsseite gegen den tatsächlich unterstützten Pfad der Kamera
-abgleichen. Die App-Anmeldedaten sind keine RTSP-Zugangsdaten.
+Weist die Kamera die RTSP-Anmeldung mit 401 oder 403 zurück, pausiert
+Growstar neue Aufnahmen und Live-Verbindungen dieser Kamera. Die Pause gilt
+auch nach einem Dienstneustart und endet nach einem erfolgreichen Einzeltest.
+Ein Bild in der Hersteller-App zeigt, dass dieser Zugangsweg funktioniert.
+Für die lokale Freigabe und die Zugangsdaten der installierten Firmware
+kann der VIVOSUN-Support Auskunft geben.
 
 Unter **Grow Control → Watchdog** wird für jede aktive Kamera die letzte
 Aufnahme und ein ausgefallener Zeitraffer angezeigt. Die Telegram-Regel

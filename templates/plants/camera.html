@@ -15,7 +15,7 @@
     <form method="post" action="{{ url_for('growcam_capture') }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
-        <button class="pm-button primary" type="submit" {{ 'disabled' if not camera.enabled else '' }}>📸 Jetzt aufnehmen</button>
+        <button class="pm-button primary" type="submit" {{ 'disabled' if not camera.enabled or camera.auth_paused else '' }}>📸 Jetzt aufnehmen</button>
     </form>
     {% endif %}
 </header>
@@ -37,7 +37,7 @@
         <div class="pm-card-head">
             <h2>Live-Kamera</h2>
             <div class="pm-actions">
-                <button id="growcam-live-button" class="pm-button primary" type="button" {{ 'disabled' if not camera.enabled else '' }}>● Live</button>
+                <button id="growcam-live-button" class="pm-button primary" type="button" {{ 'disabled' if not camera.enabled or camera.auth_paused else '' }}>● Live</button>
                 <button id="growcam-still-button" class="pm-button" type="button">Standbild</button>
                 <span id="growcam-state" class="pm-status {{ '' if camera_status.image_available and not camera_status.last_error else 'inactive' }}">
                     {% if camera_status.capturing %}Aufnahme läuft{% elif camera_status.last_error %}Fehler{% elif camera_status.image_available %}Online{% elif camera.enabled %}Warte auf Aufnahme{% else %}Deaktiviert{% endif %}
@@ -46,7 +46,7 @@
         </div>
         <div class="pm-card-body">
             <div class="pm-growcam-frame {{ '' if camera_status.image_available or camera.enabled else 'empty' }}" id="growcam-frame" title="Für Vollbild auf das Bild tippen">
-                {% if camera.enabled %}
+                {% if camera.enabled and not camera.auth_paused %}
                 <img id="growcam-image" src="{{ url_for('growcam_live', camera_id=camera.camera_id) }}" alt="Livestream der VIVOSUN GrowCam C4">
                 {% elif camera_status.image_available %}
                 <img id="growcam-image" src="{{ url_for('growcam_image', camera_id=camera.camera_id, v=camera_status.image_version) }}" alt="Aktuelles Bild der VIVOSUN GrowCam C4">
@@ -127,7 +127,7 @@
     const recordingState = document.getElementById("growcam-recording-state");
     let wasRecording = {{ camera_status.recording|tojson }};
     let imageVersion = {{ camera_status.image_version|tojson }};
-    let liveMode = {{ camera.enabled|tojson }};
+    let liveMode = {{ (camera.enabled and not camera.auth_paused)|tojson }};
     let zoomScale = 1;
     let panX = 0;
     let panY = 0;
@@ -208,6 +208,7 @@
             if (!response.ok) return;
             const payload = await response.json();
             const camera = payload.camera || {};
+            liveButton.disabled = !camera.enabled || camera.auth_paused;
             const online = camera.image_available && !camera.last_error;
             state.classList.toggle("inactive", !online);
             state.textContent = liveMode && camera.live_clients ? "Live" : camera.capturing ? "Aufnahme läuft" : camera.last_error ? "Fehler" : online ? "Online" : camera.enabled ? "Warte auf Aufnahme" : "Deaktiviert";

@@ -36,7 +36,11 @@
         <article class="card"><div class="card-head"><h3>➕ Kamera hinzufügen</h3><span class="status none">NEU</span></div>
             <form class="camera-form" method="post" action="{{ url_for('growcam_hardware_add') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="camera-fields"><label class="camera-field"><span>Kamera-IP</span><input name="host" inputmode="decimal" placeholder="192.168.178.123" required></label><label class="camera-field"><span>Station</span><select name="tent_id" required><option value="">Station auswählen</option>{% for tent in tents %}<option value="{{ tent.id }}">{{ tent.name }} · {{ tent.id }}</option>{% endfor %}</select></label><label class="camera-field wide"><span>Anzeigename (optional)</span><input name="name" maxlength="80" placeholder="z. B. GrowCam Zelt 2"></label></div>
-                <div class="camera-help">Port 554, Benutzer admin und /live/ch00_0 werden automatisch vorbelegt.</div><button class="save secondary" type="submit">Kamera hinzufügen</button>
+                <div class="camera-fields">
+                    <label class="camera-field"><span>RTSP-Benutzer</span><input name="username" value="admin" maxlength="80" autocomplete="off"></label>
+                    <label class="camera-field"><span>Lokales RTSP-Kennwort</span><input name="rtsp_password" type="password" maxlength="256" placeholder="Optional" autocomplete="new-password"></label>
+                </div>
+                <div class="camera-help">Port 554 und /live/ch00_0 werden vorbelegt. Verwende nur den lokalen Kamerazugang.</div><button class="save secondary" type="submit">Kamera hinzufügen</button>
             </form>
         </article>
         {% endif %}
@@ -44,7 +48,27 @@
         <article class="card"><div class="card-head"><h3>📷 {{ camera.name }}</h3><span class="status {{ 'ok' if camera.enabled else 'none' }}">{{ camera.camera_id }}</span></div>
             <form class="camera-form" method="post" action="{{ url_for('growcam_hardware_configure') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
                 <div class="camera-fields"><label class="camera-field"><span>Anzeigename</span><input name="name" value="{{ camera.name }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Kamera-IP</span><input name="host" value="{{ camera.host }}" inputmode="decimal" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Station</span><select name="tent_id" required {{ 'disabled' if not has_permission('hardware.configure') else '' }}>{% for tent in tents %}<option value="{{ tent.id }}" {{ 'selected' if tent.id == camera.tent_id else '' }}>{{ tent.name }} · {{ tent.id }}</option>{% endfor %}</select></label><label class="camera-field"><span>RTSP-Port</span><input type="number" name="port" value="{{ camera.port }}" min="1" max="65535" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Benutzer</span><input name="username" value="{{ camera.username }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>RTSP-Pfad</span><input name="path" value="{{ camera.path }}" maxlength="160" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label></div>
-                <div class="actions">{% if has_permission('hardware.configure') %}<button class="save secondary" type="submit">Verbindung speichern</button>{% endif %}<a class="save" href="{{ url_for('growcam_page', camera_id=camera.camera_id) }}">Livebild öffnen</a></div>
+                {% if camera.auth_paused %}
+                <div class="flash error" role="status">Die Kamera hat die RTSP-Anmeldung abgelehnt. Nach einem erfolgreichen Test setzt Growstar aktive Aufnahmen fort.</div>
+                {% endif %}
+                {% if has_permission('hardware.configure') %}
+                <label class="camera-field">
+                    <span>Lokales RTSP-Kennwort</span>
+                    <input type="password" name="rtsp_password" maxlength="256" autocomplete="new-password"
+                           placeholder="{{ 'Leer lassen zum Beibehalten' if camera.has_rtsp_password else 'Kein Kennwort gespeichert' }}">
+                </label>
+                <div class="camera-help">Verwende das lokale Gerätekennwort. Das VIVOSUN-App-Kennwort gehört zum Cloud-Konto.</div>
+                {% if camera.has_rtsp_password %}
+                <label class="camera-help"><input type="checkbox" name="clear_rtsp_password" value="1"> Gespeichertes RTSP-Kennwort entfernen</label>
+                {% endif %}
+                {% endif %}
+                <div class="actions">
+                    {% if has_permission('hardware.configure') %}
+                    <button class="save secondary" type="submit">Verbindung speichern</button>
+                    <button class="save" type="submit" name="action" value="test">Speichern &amp; testen</button>
+                    {% endif %}
+                    <a class="save secondary" href="{{ url_for('growcam_page', camera_id=camera.camera_id) }}">Zur Kamera</a>
+                </div>
             </form>
         </article>
         {% endfor %}

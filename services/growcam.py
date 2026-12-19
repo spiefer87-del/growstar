@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import ipaddress
 import datetime
 import json
@@ -78,6 +79,12 @@ _timelapse_locks = {PRIMARY_CAMERA_ID: _timelapse_lock}
 _recording_locks = {PRIMARY_CAMERA_ID: threading.Lock()}
 _next_camera_number = 2
 _started_at = time.time()
+_AUTH_ERROR = (
+    "Lokale RTSP-Anmeldung abgelehnt. Aufnahmen pausiert. "
+    "Unter Verbindungen → Kamera-Verbindungen den lokalen Zugang prüfen und testen."
+)
+_ENDPOINT = ("host", "port", "username", "path")
+
 
 
 def _normalize_camera_id(value):
@@ -290,6 +297,20 @@ def _normalize_config(data, camera_id=PRIMARY_CAMERA_ID):
     return result
 
 
+def _public_camera(config):
+    public = dict(config)
+    public["has_rtsp_password"] = bool(public.pop("rtsp_password", ""))
+    return public
+
+
+def _saved_camera(item):
+    camera = _normalize_config(item, item.get("camera_id") or PRIMARY_CAMERA_ID)
+    if item.get("rtsp_password"):
+        camera["rtsp_password"] = item["rtsp_password"]
+    camera["auth_paused"] = bool(item.get("auth_paused"))
+    return camera
+
+
 def load_config():
     global _config, _configs, _next_camera_number
     with _config_lock:
@@ -303,10 +324,9 @@ def load_config():
             if isinstance(data, dict) and isinstance(data.get("cameras"), list):
                 loaded = {}
                 for item in data["cameras"]:
-                    normalized = _normalize_config(
-                        item,
-                        item.get("camera_id") if isinstance(item, dict) else None,
-                    )
+                    if not isinstance(item, dict):
+                        raise ValueError("Ungültiger Kameraeintrag.")
+                    normalized = _saved_camera(item)
                     loaded[normalized["camera_id"]] = normalized
                 _configs = loaded
                 highest = max(
@@ -326,7 +346,7 @@ def load_config():
             if not _configs:
                 empty = _normalize_config({}, PRIMARY_CAMERA_ID)
                 _configs = {PRIMARY_CAMERA_ID: empty}
-            _config = dict(_configs.get(PRIMARY_CAMERA_ID) or next(iter(_configs.values())))
+            _config = _public_camera(_configs.get(PRIMARY_CAMERA_ID) or next(iter(_configs.values())))
         except (TypeError, ValueError) as exc:
             print("⚠️ GrowCam-Konfiguration ist ungültig:", exc)
             _config = _normalize_config({}, PRIMARY_CAMERA_ID)
@@ -343,16 +363,40 @@ def _save_registry():
     })
 
 
-def save_config(data, camera_id=None):
+def _set_credentials(camera, previous, password, clear):
+    if password and clear:
+        raise ValueError("Entweder ein neues RTSP-Kennwort eingeben oder das bisherige entfernen.")
+    if password and (len(password) > 256 or any(ord(char) < 32 for char in password)):
+        raise ValueError("Ungültiges lokales RTSP-Kennwort.")
+    if password:
+        camera["rtsp_password"] = password
+    elif previous.get("rtsp_password") and not clear:
+        if any(camera[key] != previous[key] for key in ("host", "port", "username")):
+            raise ValueError("Für dieses neue Ziel das lokale Kennwort erneut eingeben oder entfernen.")
+        camera["rtsp_password"] = previous["rtsp_password"]
+    camera["auth_paused"] = bool(previous.get("auth_paused"))
+
+
+def save_config(data, camera_id=None, *, rtsp_password=None, clear_password=False):
     global _config
     requested_id = camera_id or dict(data or {}).get("camera_id") or PRIMARY_CAMERA_ID
     normalized = _normalize_config(data, requested_id)
+    key = normalized["camera_id"]
     with _config_lock:
-        _configs[normalized["camera_id"]] = normalized
-        _save_registry()
-        if normalized["camera_id"] == PRIMARY_CAMERA_ID or not _config:
-            _config = dict(normalized)
-    return public_config(normalized["camera_id"])
+        previous = _configs.get(key)
+        _set_credentials(normalized, previous or {}, rtsp_password, clear_password)
+        _configs[key] = normalized
+        try:
+            _save_registry()
+        except Exception:
+            if previous is None:
+                del _configs[key]
+            else:
+                _configs[key] = previous
+            raise
+        if key == PRIMARY_CAMERA_ID or not _config:
+            _config = _public_camera(normalized)
+        return _public_camera(normalized)
 
 
 def public_config(camera_id=None):
@@ -366,28 +410,28 @@ def public_config(camera_id=None):
         except ValueError:
             return None
         config = _configs.get(camera_id)
-        return dict(config) if config else None
+        return _public_camera(config) if config else None
 
 
 def list_public_configs():
     with _config_lock:
-        return [dict(_configs[key]) for key in sorted(_configs)]
+        return [_public_camera(_configs[key]) for key in sorted(_configs)]
 
 
-def create_camera(data):
-    global _config, _next_camera_number
+def create_camera(data, *, rtsp_password=None):
+    global _next_camera_number
     with _config_lock:
         number = max(1, int(_next_camera_number))
         while f"camera_{number}" in _configs:
             number += 1
         camera_id = f"camera_{number}"
+        previous_number = _next_camera_number
         _next_camera_number = number + 1
-        normalized = _normalize_config({**dict(data or {}), "camera_id": camera_id}, camera_id)
-        _configs[camera_id] = normalized
-        _save_registry()
-        if not _config:
-            _config = dict(normalized)
-    return dict(normalized)
+        try:
+            return save_config({**dict(data or {}), "camera_id": camera_id}, rtsp_password=rtsp_password)
+        except Exception:
+            _next_camera_number = previous_number
+            raise
 
 
 def camera_for_tent(tent_id, *, enabled_only=True):
@@ -406,8 +450,70 @@ def _rtsp_url(config):
     host = config["host"]
     port = int(config["port"])
     path = config["path"]
-    # Bisher bestätigter lokaler Zugriff: admin und leeres Kennwort.
-    return f"rtsp://{user}:@{host}:{port}{path}"
+    password = quote(config.get("rtsp_password") or "", safe="")
+    return f"rtsp://{user}:{password}@{host}:{port}{path}"
+
+
+def _stream_config(camera_id):
+    with _config_lock:
+        public = public_config(camera_id)
+        return dict(_configs[public["camera_id"]]) if public else None
+
+
+def _set_auth_pause(config, paused):
+    with _config_lock:
+        current = _configs.get(config["camera_id"])
+        if not current or any(current.get(key) != config.get(key) for key in (*_ENDPOINT, "rtsp_password")):
+            return
+        if bool(current.get("auth_paused")) == paused:
+            return
+        current["auth_paused"] = paused
+        status = _status_for(config["camera_id"])
+        status["last_error"] = _AUTH_ERROR if paused else None
+        if not paused:
+            status.update(live_error=None, recording_error=None, consecutive_failures=0)
+        try:
+            _save_registry()
+        except OSError:
+            # Even with a full disk the current worker must stop retrying.
+            current["auth_paused"] = True
+            status["last_error"] = "Die Anmeldepause konnte nicht gespeichert werden."
+            raise RuntimeError(status["last_error"]) from None
+
+
+@contextmanager
+def _camera_input(config):
+    url = _rtsp_url(config)
+    if not config.get("rtsp_password"):
+        yield ["-rtsp_transport", "tcp", "-i", url], subprocess.DEVNULL
+        return
+
+    # Feed the URL to FFmpeg on stdin, keeping credentials out of process lists.
+    # A single quoted ffconcat file entry also protects spaces in RTSP paths.
+    escaped = url.replace("'", "'\\''")
+    playlist = f"ffconcat version 1.0\nfile '{escaped}'\noption rtsp_transport tcp\n"
+    with tempfile.TemporaryFile() as source:
+        source.write(playlist.encode("utf-8"))
+        source.seek(0)
+        yield [
+            "-protocol_whitelist", "pipe,rtsp,tcp,udp,rtp",
+            "-safe", "0", "-f", "concat", "-i", "pipe:0",
+        ], source
+
+
+def _camera_error(stderr, config):
+    # FFmpeg can include the full URL in multiple lines. Only surface known errors.
+    message = str(stderr or "").lower()
+    if re.search(r"\b(?:401 unauthorized|403 forbidden|authorization failed|authentication failed)\b", message):
+        _set_auth_pause(config, True)
+        return _AUTH_ERROR
+    if "404 not found" in message:
+        return "Kamera erreichbar. Bitte den lokalen RTSP-Pfad prüfen (404)."
+    if "connection refused" in message:
+        return "Verbindung abgelehnt. Bitte den RTSP-Port der Kamera prüfen."
+    if "timed out" in message or "unreachable" in message or "no route" in message:
+        return "Die Kamera antwortet nicht. Bitte Kamera-IP und Netzwerk prüfen."
+    return "GrowCam konnte den RTSP-Stream nicht lesen."
 
 
 def _image_dimensions(path):
@@ -621,14 +727,16 @@ def timelapse_schedule_snapshot(config=None, *, camera_id=None, now=None, last_a
     }
 
 
-def capture_snapshot(*, archive=False, camera_id=None):
-    config = public_config(camera_id)
+def capture_snapshot(*, archive=False, camera_id=None, connection_test=False):
+    config = _stream_config(camera_id)
     if config is None:
         return {"success": False, "error": "GrowCam wurde nicht gefunden."}
     camera_id = config["camera_id"]
     capture_lock = _capture_lock_for(camera_id)
     status = _status_for(camera_id)
-    if not config.get("enabled"):
+    if not connection_test and config.get("auth_paused"):
+        return {"success": False, "error": _AUTH_ERROR}
+    if not connection_test and not config.get("enabled"):
         return {"success": False, "error": "GrowCam ist nicht aktiviert."}
     if not config.get("host"):
         return {"success": False, "error": "GrowCam-IP fehlt."}
@@ -652,32 +760,26 @@ def capture_snapshot(*, archive=False, camera_id=None):
             dir=str(camera_dir),
         )
         os.close(fd)
-        rtsp_url = _rtsp_url(config)
-        process = subprocess.run(
-            [
-                ffmpeg,
-                "-nostdin",
-                "-hide_banner",
-                "-loglevel", "error",
-                "-y",
-                "-rtsp_transport", "tcp",
-                "-i", rtsp_url,
-                "-frames:v", "1",
-                "-q:v", "3",
-                temp_name,
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=30,
-            check=False,
-        )
+        with _camera_input(config) as (inputs, source):
+            process = subprocess.run(
+                [
+                    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                    *inputs, "-frames:v", "1", "-q:v", "3", temp_name,
+                ],
+                stdin=source, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                text=True, errors="replace", timeout=12 if connection_test else 30, check=False,
+            )
         if process.returncode != 0:
-            raise RuntimeError(_safe_error(process.stderr, rtsp_url))
+            raise RuntimeError(_camera_error(process.stderr, config))
         if not os.path.isfile(temp_name) or os.path.getsize(temp_name) < 1024:
             raise RuntimeError("GrowCam lieferte kein vollständiges Bild.")
 
         width, height = _image_dimensions(temp_name)
+        if connection_test:
+            _set_auth_pause(config, False)
+            with _config_lock:
+                status.update(last_error=None, live_error=None, consecutive_failures=0)
+            return {"success": True, "width": width, "height": height}
         os.chmod(temp_name, 0o640)
         os.replace(temp_name, latest_image_path(camera_id))
         temp_name = None
@@ -696,7 +798,10 @@ def capture_snapshot(*, archive=False, camera_id=None):
             })
         return {"success": True, **status_snapshot(camera_id)}
     except subprocess.TimeoutExpired:
-        error = "GrowCam-Aufnahme hat nach 30 Sekunden nicht geantwortet."
+        error = (
+            "Zeitüberschreitung beim Verbindungstest." if connection_test
+            else "GrowCam-Aufnahme hat nach 30 Sekunden nicht geantwortet."
+        )
     except Exception as exc:
         error = str(exc).strip() or type(exc).__name__
     finally:
@@ -737,7 +842,7 @@ def camera_health_snapshot(*, now=None):
         grace = max(300, 3 * interval)
         age = max(0, now - (last_capture or _started_at))
         failures = int(status.get("consecutive_failures") or 0)
-        stale = age > grace or failures >= 2
+        stale = bool(config.get("auth_paused")) or age > grace or failures >= 2
         plan = timelapse_schedule_snapshot(config, now=now)
         archive_expected = plan["state"] in {"running", "finishing"}
         archived = plan["last_archived_at"]
@@ -750,7 +855,7 @@ def camera_health_snapshot(*, now=None):
             "stale": stale, "archive_stale": archive_stale,
             "last_capture": last_capture or None, "last_archived_at": archived,
             "age": round(age), "archive_age": round(archive_age),
-            "failures": failures, "last_error": status.get("last_error"),
+            "failures": failures, "last_error": _AUTH_ERROR if config.get("auth_paused") else status.get("last_error"),
             "interval_sec": interval, "archive_expected": archive_expected,
         })
     return items
@@ -765,6 +870,9 @@ def status_snapshot(camera_id=None):
     latest_image = latest_image_path(camera_id)
     with _config_lock:
         status = dict(status_ref)
+    status["auth_paused"] = bool(config.get("auth_paused"))
+    if status["auth_paused"]:
+        status["last_error"] = _AUTH_ERROR
     image_exists = latest_image.is_file()
     if image_exists and not status.get("last_capture"):
         status["last_capture"] = latest_image.stat().st_mtime
@@ -1289,21 +1397,18 @@ def _recording_worker(config, batch_id, duration_sec):
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
             raise RuntimeError("FFmpeg ist nicht installiert.")
-        process = subprocess.run(
-            [
-                ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                "-rtsp_transport", "tcp", "-i", _rtsp_url(config),
-                "-t", str(duration_sec), "-map", "0:v:0", "-an",
-                "-c:v", "copy", "-movflags", "+faststart", str(temp_output),
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=duration_sec + 30,
-            check=False,
-        )
+        with _camera_input(config) as (inputs, source):
+            process = subprocess.run(
+                [
+                    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                    *inputs, "-t", str(duration_sec), "-map", "0:v:0", "-an",
+                    "-c:v", "copy", "-movflags", "+faststart", str(temp_output),
+                ],
+                stdin=source, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                text=True, errors="replace", timeout=duration_sec + 30, check=False,
+            )
         if process.returncode != 0 or not temp_output.is_file() or temp_output.stat().st_size < 1024:
-            raise RuntimeError(_safe_error(process.stderr, _rtsp_url(config)))
+            raise RuntimeError(_camera_error(process.stderr, config))
         os.chmod(temp_output, 0o640)
         os.replace(temp_output, output)
         with _config_lock:
@@ -1375,9 +1480,11 @@ def _recording_worker(config, batch_id, duration_sec):
 
 
 def start_video_recording(duration_sec, batch_id, *, camera_id=None):
-    config = public_config(camera_id)
+    config = _stream_config(camera_id)
     if config is None:
         return {"success": False, "error": "GrowCam wurde nicht gefunden."}
+    if config.get("auth_paused"):
+        return {"success": False, "error": _AUTH_ERROR}
     if not config.get("enabled") or not config.get("host"):
         return {"success": False, "error": "GrowCam ist nicht aktiviert."}
     try:
@@ -1419,7 +1526,7 @@ def start_video_recording(duration_sec, batch_id, *, camera_id=None):
 
 
 def mjpeg_stream(camera_id=None):
-    config = public_config(camera_id)
+    config = _stream_config(camera_id)
     if config is None:
         raise RuntimeError("GrowCam wurde nicht gefunden.")
     camera_id = config["camera_id"]
@@ -1429,18 +1536,23 @@ def mjpeg_stream(camera_id=None):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg ist nicht installiert.")
-    process = subprocess.Popen(
-        [
-            ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
-            "-rtsp_transport", "tcp", "-i", _rtsp_url(config),
-            "-an", "-sn", "-dn",
-            "-vf", f"fps={config['live_fps']},scale={config['live_width']}:-2",
-            "-q:v", "5", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1",
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-        bufsize=0,
-    )
+    if config.get("auth_paused"):
+        raise RuntimeError(_AUTH_ERROR)
+    errors = tempfile.TemporaryFile()
+    try:
+        with _camera_input(config) as (inputs, source):
+            process = subprocess.Popen(
+                [
+                    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
+                    *inputs, "-an", "-sn", "-dn",
+                    "-vf", f"fps={config['live_fps']},scale={config['live_width']}:-2",
+                    "-q:v", "5", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1",
+                ],
+                stdin=source, stdout=subprocess.PIPE, stderr=errors, bufsize=0,
+            )
+    except Exception:
+        errors.close()
+        raise
     with _config_lock:
         status["live_clients"] += 1
         status["live_error"] = None
@@ -1465,10 +1577,15 @@ def mjpeg_stream(camera_id=None):
                     + f"Content-Length: {len(frame)}\r\n\r\n".encode("ascii")
                     + frame + b"\r\n"
                 )
+        if process.poll() is None:
+            process.wait(timeout=2)
         if process.poll() not in (None, 0):
+            errors.seek(0)
+            message = _camera_error(errors.read(8192).decode("utf-8", "replace"), config)
             with _config_lock:
-                status["live_error"] = "Der GrowCam-Livestream wurde unerwartet beendet."
+                status["live_error"] = message
     finally:
+        errors.close()
         if process.poll() is None:
             process.terminate()
             try:
@@ -1492,6 +1609,9 @@ def growcam_loop():
             schedules.pop(stale_id, None)
         for config in cameras:
             camera_id = config["camera_id"]
+            if config.get("auth_paused"):
+                schedules.pop(camera_id, None)
+                continue
             current_key = (
                 config.get("enabled"), config.get("interval_sec"),
                 config.get("timelapse_enabled"), config.get("timelapse_interval_sec"),

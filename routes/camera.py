@@ -233,8 +233,9 @@ def register(app):
                 "enabled": True,
                 "name": request.form.get("name") or f"GrowCam {tent.get('name') or tent_id}",
                 "host": request.form.get("host"),
+                "username": request.form.get("username"),
                 "tent_id": tent_id,
-            })
+            }, rtsp_password=request.form.get("rtsp_password"))
             _audit(
                 "hardware.growcam_added",
                 {"host": camera["host"], "tent_id": tent_id},
@@ -266,7 +267,10 @@ def register(app):
                 "path": request.form.get("path"),
                 "username": request.form.get("username"),
                 "tent_id": tent_id,
-            }, camera_id=camera_id)
+            }, camera_id=camera_id,
+                rtsp_password=request.form.get("rtsp_password"),
+                clear_password=request.form.get("clear_rtsp_password") == "1",
+            )
             _audit(
                 "hardware.growcam_connection_configured",
                 {
@@ -276,7 +280,16 @@ def register(app):
                 },
                 camera_id=camera_id,
             )
-            flash("GrowCam-Verbindung wurde gespeichert.", "success")
+            if request.form.get("action") == "test":
+                result = capture_snapshot(camera_id=camera_id, connection_test=True)
+                if result["success"]:
+                    flash(f"{config['name']} liefert ein Bild ({result['width']} × {result['height']}).", "success")
+                else:
+                    flash(f"{config['name']} · {result['error']}", "error")
+            elif config.get("auth_paused"):
+                flash("Gespeichert. Zum Fortsetzen bitte die Verbindung testen.", "success")
+            else:
+                flash("GrowCam-Verbindung wurde gespeichert.", "success")
         except Exception as exc:
             flash(str(exc), "error")
         return redirect(url_for("grow_control_connections", _anchor="growcam-connection"))
@@ -384,7 +397,7 @@ def register(app):
     @app.get("/pflanzenmanagement/kamera/live.mjpg")
     def growcam_live():
         config = selected_camera()
-        if not config.get("enabled") or not config.get("host"):
+        if config.get("auth_paused") or not config.get("enabled") or not config.get("host"):
             abort(503)
         response = Response(
             stream_with_context(mjpeg_stream(config["camera_id"])),
@@ -397,6 +410,8 @@ def register(app):
     @app.get("/pflanzenmanagement/kamera/live")
     def growcam_live_viewer():
         camera = selected_camera()
+        if camera.get("auth_paused"):
+            return redirect(url_for("growcam_page", camera_id=camera["camera_id"]))
         if not camera.get("enabled") or not camera.get("host"):
             abort(404)
 
