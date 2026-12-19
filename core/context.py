@@ -30,6 +30,8 @@ last_failsafe_poll = 0
 # ============================
 
 MQTT_LAST_MSG = 0
+MQTT_CONNECTED = None
+MQTT_CONNECTED_AT = 0
 
 # ============================
 # Logging

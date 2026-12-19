@@ -76,3 +76,17 @@ Quellen-ID. Dadurch erscheint jeder interne beziehungsweise externe Kanal auf
 der Sensorenseite nur einmal; der jeweils frischere Transport liefert die
 angezeigten Werte. Die Beispieladresse `AA:BB:CC:DD:EE:FF` wird von Firmware
 und Backend ignoriert und erzeugt keine leeren Sensorkarten mehr.
+
+## Fühlerdiagnose ab Growstar 3.18.17
+
+Die Pico-W-Firmware prüft DS18B20 und DHT22 weiterhin regelmäßig
+und sendet für beide getrennt, ob ein Messwert vorliegt. Wenn beide Fühler
+ausfallen, sendet der Pico weiter ein MQTT-Messpaket mit Fehlerstatus. Damit
+kann Growstar den Fühlerfehler von einem Ausfall des Pico- oder MQTT-Empfangs
+unterscheiden. Growstar bewertet die Messung je nach Zuweisung als Zelt-,
+Wasser- oder Außenwert. Unter „Benachrichtigungen“ steuert die Regel
+„Sensor ohne gültige Daten“ die Telegram-Meldungen.
+
+Kopiere für dieses Update die `main.py` aus dem zum Pico gehörenden Ordner
+auf den Pico und starte ihn neu. Seine lokale `config.py` mit Geräte-ID,
+WLAN- und MQTT-Daten bleibt auf dem Pico.

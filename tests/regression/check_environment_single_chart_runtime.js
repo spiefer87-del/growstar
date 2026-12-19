@@ -97,6 +97,30 @@ setImmediate(async () => {
     if (elements.get('compare-views').children.filter(item => item.className === 'compare-canvas').length !== 1)
         throw new Error('Mehr als eine Zeichenfläche erzeugt');
     console.log('✅ Sieben Kurven auf genau einer großen Zeichenfläche, korrekte Achsen und Messlücken');
+    const missingRows = vm.runInContext(
+        'downsample([{temp:23,water_temp:19},{temp:null,water_temp:19},' +
+        '{temp:24,water_temp:null},{temp:24,water_temp:20},{temp:25,water_temp:21}],2,["temp","water_temp"])',
+        sandbox,
+    );
+    if (!missingRows.some(row => row.temp === null) || !missingRows.some(row => row.water_temp === null))
+        throw new Error('Messlücken von Zelt und Tank gingen beim Reduzieren verloren');
+    vm.runInContext(`
+        const previousState = sourceState;
+        sourceState = {temp:null, water_temp:null, sensor_health:{
+            temperature:{configured:true, stale:true, label:"Pico Sensor 2", detail:"Keine frischen MQTT-Messpakete."},
+            water_temperature:{configured:true, stale:true, label:"Pico Sensor 2", detail:"Lesefehler am Fühler."}
+        }};
+        metric="temp"; renderSources(); updateStats([{temp:23}]);
+    `, sandbox);
+    if (elements.get('current-value').textContent !== '--' ||
+        !elements.get('history-sources').children.some(row => row.textContent?.includes('Keine frischen MQTT-Messpakete')))
+        throw new Error('Veraltete Zelttemperatur wird noch als aktuell gezeigt oder die MQTT-Diagnose fehlt');
+    vm.runInContext('metric="water_temp"; renderSources(); updateStats([{water_temp:18}])', sandbox);
+    if (elements.get('current-value').textContent !== '--' ||
+        !elements.get('history-sources').children.some(row => row.textContent?.includes('Lesefehler am Fühler')))
+        throw new Error('Veraltete Tanktemperatur wird noch als aktuell gezeigt oder die Fühlerdiagnose fehlt');
+    vm.runInContext('sourceState=previousState; metric="compare"; renderSources()', sandbox);
+    console.log('✅ Tank- und Zeltdiagramme zeigen die Ursachen und erhalten Datenlücken');
     const bytes = Buffer.from(JSON.stringify(rows));
     const halfway = Math.floor(bytes.length / 2);
     let releaseSecond;

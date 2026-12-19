@@ -27,7 +27,7 @@ def _validated_tent_id(tent_id):
     return tent_id
 
 
-def _history_rows(tent_id, range_key, data_type, bounds=None):
+def _history_rows(tent_id, range_key, data_type, bounds=None, *, include_gaps=False):
     seconds = _RANGE_MAP.get(range_key, 24 * 3600)
     since, until = bounds if bounds is not None else (int(time.time()) - seconds, int(time.time()))
 
@@ -48,7 +48,7 @@ def _history_rows(tent_id, range_key, data_type, bounds=None):
             return [
                 {"ts": r[0], "temp": r[1], "target": r[2]}
                 for r in c.fetchall()
-                if r[1] is not None
+                if include_gaps or r[1] is not None
             ]
 
         if data_type == "hum":
@@ -64,7 +64,7 @@ def _history_rows(tent_id, range_key, data_type, bounds=None):
             return [
                 {"ts": r[0], "hum": r[1], "target": r[2]}
                 for r in c.fetchall()
-                if r[1] is not None
+                if include_gaps or r[1] is not None
             ]
 
         if data_type == "climate":
@@ -73,7 +73,6 @@ def _history_rows(tent_id, range_key, data_type, bounds=None):
                 SELECT ts, temp, hum, temp_target, hum_target
                 FROM temp_history
                 WHERE tent_id = ? AND ts BETWEEN ? AND ?
-                  AND (temp IS NOT NULL OR hum IS NOT NULL)
                 ORDER BY ts ASC
                 """,
                 (tent_id, since, until),
@@ -82,6 +81,7 @@ def _history_rows(tent_id, range_key, data_type, bounds=None):
                 {"ts": ts, "temp": temp, "hum": hum,
                  "temp_target": temp_target, "hum_target": hum_target}
                 for ts, temp, hum, temp_target, hum_target in c.fetchall()
+                if include_gaps or temp is not None or hum is not None
             ]
 
         if data_type == "vpd":
@@ -97,7 +97,7 @@ def _history_rows(tent_id, range_key, data_type, bounds=None):
             return [
                 {"ts": r[0], "vpd": r[1]}
                 for r in c.fetchall()
-                if r[1] is not None
+                if include_gaps or r[1] is not None
             ]
 
         if data_type == "vpd_chart":
@@ -136,11 +136,14 @@ def _history_rows(tent_id, range_key, data_type, bounds=None):
         if data_type == "water_temp":
             c.execute(
                 """SELECT ts, water_temp FROM temp_history
-                   WHERE tent_id = ? AND ts BETWEEN ? AND ? AND water_temp IS NOT NULL
+                   WHERE tent_id = ? AND ts BETWEEN ? AND ?
                    ORDER BY ts ASC""",
                 (tent_id, since, until),
             )
-            return [{"ts": ts, "water_temp": value} for ts, value in c.fetchall()]
+            return [
+                {"ts": ts, "water_temp": value} for ts, value in c.fetchall()
+                if include_gaps or value is not None
+            ]
 
         if data_type == "all":
             c.execute(
@@ -208,6 +211,7 @@ def register(app):
                 range_key,
                 request.args.get("type", "temp"),
                 bounds,
+                include_gaps=request.args.get("gaps") == "1",
             )
         )
 

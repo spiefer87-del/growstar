@@ -98,6 +98,10 @@ def run_control_cycle(runtime=None, *, now=None, shadow=None):
         hum_val = st.live_state.get("hum")
         ppfd_val = st.live_state.get("light_ppfd")
         water_temp_val = st.live_state.get("water_temp")
+        has_monitored_sensor = any(
+            item["configured"] for name, item in (st.live_state.get("sensor_health") or {}).items()
+            if name != "ppfd"
+        )
         outside_temp_val = st.live_state.get("outside_temp")
         outside_hum_val = st.live_state.get("outside_hum")
 
@@ -119,7 +123,7 @@ def run_control_cycle(runtime=None, *, now=None, shadow=None):
             with rt.state_lock:
                 st.live_state["vpd"] = vpd
 
-        if any(value is not None for value in (
+        if has_monitored_sensor or any(value is not None for value in (
             temp_val, hum_val, ppfd_val, water_temp_val, outside_temp_val, outside_hum_val,
         )):
             try:

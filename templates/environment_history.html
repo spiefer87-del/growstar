@@ -3,7 +3,7 @@
 {% block title %}{{ metric_title }} – {{ tent_name }}{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/chart-sources.css') }}?v=3.18.3">
-<script src="{{ url_for('static', filename='js/chart-sources.js') }}?v=3.18.3"></script>
+<script src="{{ url_for('static', filename='js/chart-sources.js') }}?v=3.18.17"></script>
 <script src="{{ url_for('static', filename='js/chart-theme.js') }}?v=3.18.15"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
@@ -53,7 +53,7 @@
 <div id="live-controls" class="live-controls" hidden><button id="live-toggle" class="pill" type="button" aria-pressed="false" onclick="toggleLive()">● Live-Aufzeichnung starten</button><span id="live-status" class="live-status" role="status" aria-live="polite">Aus · eigene Live-Ansicht</span></div>
 <section id="live-panel" class="live-panel" aria-label="Live-Aufzeichnung" hidden><div class="live-panel-heading"><span id="live-indicator" class="live-indicator"></span>Live-Aufzeichnung · letzte 5 Minuten</div><div class="live-canvas"><canvas id="live-chart"></canvas></div><div id="live-sources" class="chart-sources"></div><div class="live-note">Neue Messwerte erscheinen rechts. Werte lassen sich antippen und verschwinden nach zwei Sekunden. Diese Aufzeichnung bleibt nur während dieses Seitenbesuchs erhalten.</div></section>
 <div id="metric-summary" class="summary">
-<div class="summary-card current"><div class="summary-label">Aktuell</div><div class="live-value"><span id="current-value">--</span> <span id="current-unit"></span></div><div class="live-meta"><span class="dot"></span><span>Stationshistorie</span></div></div>
+<div class="summary-card current"><div class="summary-label">Aktuell</div><div class="live-value"><span id="current-value">--</span> <span id="current-unit"></span></div><div class="live-meta"><span class="dot"></span><span id="current-source">Stationshistorie</span></div></div>
 <div class="summary-card"><div class="summary-label">Minimum</div><div class="stat-value"><span id="min">--</span> <span class="stat-unit"></span></div></div>
 <div class="summary-card"><div class="summary-label">Durchschnitt</div><div class="stat-value"><span id="avg">--</span> <span class="stat-unit"></span></div></div>
 <div class="summary-card"><div class="summary-label">Maximum</div><div class="stat-value"><span id="max">--</span> <span class="stat-unit"></span></div></div>
@@ -82,11 +82,17 @@ if(INITIAL_METRIC==="compare"){
  if(requested.length){selectedSeries.clear();requested.forEach(key=>selectedSeries.add(key));}
 }
 const byId=id=>document.getElementById(id), fmt=(v,d)=>v!==null&&v!==undefined&&Number.isFinite(Number(v))?Number(v).toFixed(d):"--";
+const LIVE_SENSOR_KEYS={temp:"temperature",hum:"humidity",water_temp:"water_temperature"};
 let sourceState=null,sourceStatus="Messquellen werden geladen …",sourceGeneration=0;
 function renderSources(){
  const keys=metric==="compare"||metric==="live"?[...selectedSeries]:[metric];
  if(showSecondary&&(metric==="temp"||metric==="hum"))keys.push(metric==="temp"?"hum":"temp");
  GrowstarChartSources.render(byId(metric==="live"?"live-sources":"history-sources"),keys,sourceState,sourceStatus);
+ const health=sourceState?.sensor_health?.[LIVE_SENSOR_KEYS[metric]];
+ if(metric==="water_temp"||health?.configured){
+  byId("current-value").textContent=fmt(sourceState?.[metric],METRICS[metric].decimals);
+  byId("current-source").textContent=sourceState?.[metric]==null?"Kein aktueller Messwert":"Livewert der Station";
+ }
 }
 async function refreshSources(){
  const generation=++sourceGeneration;
@@ -97,12 +103,25 @@ async function refreshSources(){
   sourceState=state;renderSources();
  }catch(error){if(generation===sourceGeneration){sourceState=null;sourceStatus="Messquellen zurzeit nicht verfügbar";renderSources()}}
 }
-function downsample(d,m){if(d.length<=m)return d;const s=Math.ceil(d.length/m),o=d.filter((_,i)=>i%s===0),last=d[d.length-1];if(o[o.length-1]!==last)o.push(last);return o}
+function downsample(rows,maxPoints,fields){
+ if(rows.length<=maxPoints)return rows;
+ const step=Math.ceil(rows.length/maxPoints),sampled=[];
+ for(let index=0;index<rows.length;index+=step){
+  sampled.push(rows[index]);
+  const gaps=new Set(fields.filter(field=>rows[index][field]!=null));
+  for(let next=index+1;next<Math.min(index+step,rows.length)&&gaps.size;next++){
+   const missing=[...gaps].filter(field=>rows[next][field]==null);
+   if(missing.length){sampled.push(rows[next]);missing.forEach(field=>gaps.delete(field))}
+  }
+ }
+ const last=rows.at(-1);if(sampled.at(-1)!==last)sampled.push(last);
+ return sampled;
+}
 function vals(d,f){return d.map(r=>r[f]===null||r[f]===undefined?NaN:Number(r[f])).filter(Number.isFinite)}
 function currentMetricConfig(){return METRICS[metric]}
 function localDateInput(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`}
 function rangeLabel(){if(currentRange!=="custom"||!customBounds)return RANGES[currentRange].label;const display=new Intl.DateTimeFormat("de-DE",{day:"2-digit",month:"2-digit",year:"numeric"});return `${display.format(new Date(customBounds.from*1000))} – ${display.format(new Date(customBounds.to*1000))}`}
-function historyUrl(type,range,bounds){let url=`/api/tents/${encodeURIComponent(TENT_ID)}/history?range=${range}&type=${type}`;if(range==="custom"&&bounds)url+=`&from=${bounds.from}&to=${bounds.to}`;return url}
+function historyUrl(type,range,bounds){let url=`/api/tents/${encodeURIComponent(TENT_ID)}/history?range=${range}&type=${type}&gaps=1`;if(range==="custom"&&bounds)url+=`&from=${bounds.from}&to=${bounds.to}`;return url}
 function clearTooltip(){
   if(tooltipHideTimer){clearTimeout(tooltipHideTimer);tooltipHideTimer=null}
   for(const current of [chart,liveChart]){
@@ -118,6 +137,7 @@ function scheduleTooltipHide(live=false){
 }
 function updateTabs(){document.querySelectorAll(".metric-tab").forEach(b=>b.classList.toggle("active",b.dataset.metric===metric));document.querySelectorAll("[data-range]").forEach(b=>b.classList.toggle("active",b.dataset.range===currentRange));if(metric==="live"){const bar=document.querySelector(".metric-tabs"),tab=document.querySelector('[data-metric="live"]');if(bar&&tab&&bar.scrollWidth>bar.clientWidth)bar.scrollLeft=Math.max(0,tab.offsetLeft+tab.offsetWidth-bar.offsetLeft-bar.clientWidth+8)}}
 function updateHeader(){
+ byId("current-source").textContent=metric==="water_temp"?"Livewert der Station":"Stationshistorie";
  const c=currentMetricConfig();byId("page-title").textContent=`${c.icon} ${c.title}`;byId("chart-title").textContent=`${c.title} · Verlauf`;byId("chart-subtitle").textContent=rangeLabel();byId("current-unit").textContent=c.unit;document.querySelectorAll(".stat-unit").forEach(e=>e.textContent=c.unit);
  const target=byId("toggle-target");target.disabled=!c.target;target.textContent=showTarget?"Sollwert ausblenden":"Sollwert einblenden";
  const secondary=byId("toggle-secondary");secondary.hidden=metric!=="temp"&&metric!=="hum";secondary.textContent=metric==="temp"?(showSecondary?"Feuchte ausblenden":"Feuchte einblenden"):(showSecondary?"Temperatur ausblenden":"Temperatur einblenden");secondary.setAttribute("aria-pressed",String(showSecondary));secondary.classList.toggle("active",showSecondary);
@@ -183,7 +203,7 @@ function renderComparison(rows){
  if(comparisonChart){comparisonChart.destroy();comparisonChart=null}
  const container=byId("compare-views");container.replaceChildren();
  if(!selectedSeries.size){const message=document.createElement("p");message.className="compare-empty";message.textContent="Wähle oben mindestens einen Messwert aus.";container.appendChild(message);return}
- const sampled=downsample(rows,RANGES[currentRange].maxPoints);
+ const sampled=downsample(rows,RANGES[currentRange].maxPoints,[...selectedSeries]);
  const keys=Object.keys(COMPARE_SERIES).filter(key=>selectedSeries.has(key));
  if(!keys.some(key=>vals(rows,key).length)){const message=document.createElement("p");message.className="compare-empty";message.textContent="Für die gewählten Werte sind noch keine Messungen gespeichert.";container.appendChild(message);return}
  const wrap=document.createElement("div"),canvas=document.createElement("canvas"),note=document.createElement("p");
@@ -264,7 +284,15 @@ function toggleLive(){
 }
 document.addEventListener("visibilitychange",()=>{if(!liveEnabled)return;if(document.hidden)liveMessage("Live · pausiert im Hintergrund");else pollLive()});
 window.addEventListener("pagehide",()=>stopLive(false));
-function updateStats(d){const c=currentMetricConfig(),v=vals(d,c.field);if(!v.length){["current-value","min","avg","max"].forEach(i=>byId(i).textContent="--");return}let sum=0,min=Infinity,max=-Infinity;for(const value of v){sum+=value;min=Math.min(min,value);max=Math.max(max,value)}byId("current-value").textContent=fmt(v[v.length-1],c.decimals);byId("min").textContent=fmt(min,c.decimals);byId("avg").textContent=fmt(sum/v.length,c.decimals);byId("max").textContent=fmt(max,c.decimals)}
+function updateStats(d){
+ const c=currentMetricConfig(),v=vals(d,c.field);
+ if(metric!=="water_temp"&&!sourceState?.sensor_health?.[LIVE_SENSOR_KEYS[metric]]?.configured)byId("current-value").textContent=fmt(v.at(-1),c.decimals);
+ if(!v.length){["min","avg","max"].forEach(i=>byId(i).textContent="--");return}
+ let sum=0,min=Infinity,max=-Infinity;
+ for(const value of v){sum+=value;min=Math.min(min,value);max=Math.max(max,value)}
+ byId("min").textContent=fmt(min,c.decimals);byId("avg").textContent=fmt(sum/v.length,c.decimals);
+ byId("max").textContent=fmt(max,c.decimals);
+}
 function xScale(){const now=Date.now(),min=currentRange==="custom"&&customBounds?customBounds.from*1000:now-RANGES[currentRange].seconds*1000,max=currentRange==="custom"&&customBounds?customBounds.to*1000:now;const span=max-min,unit=span<=3600000?"minute":span>48*3600000?"day":"hour";return{type:"time",min,max,time:{unit,displayFormats:{minute:"HH:mm",hour:"HH:mm",day:"dd.MM"}},grid:{color:chartTheme.grid},ticks:{color:chartTheme.foreground||"#94a3b8",maxTicksLimit:unit==="day"?7:8}}}
 function points(rows,field){return rows.map(r=>({x:Number(r.ts)*1000,y:r[field]===null||r[field]===undefined||!Number.isFinite(Number(r[field]))?null:Number(r[field])}))}
 function dataSets(d,secondaryRows){
@@ -304,7 +332,7 @@ async function load(){
   if(combined)d=d.map(row=>({...row,target:requestedMetric==="temp"?row.temp_target:row.hum_target}));
   updateStats(d);
   const hasValues=vals(d,c.field).length>0;
-  d=downsample(d,RANGES[requestedRange].maxPoints);
+  d=downsample(d,RANGES[requestedRange].maxPoints,combined?["temp","hum"]:[c.field]);
   byId("empty").textContent="Für diesen Zeitraum sind noch keine Messwerte gespeichert.";byId("empty").classList.toggle("show",!hasValues);
   const ds=dataSets(d,d);
   if(!chart){chart=new Chart(byId("chart"),{type:"line",data:{datasets:ds},options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{mode:"index",intersect:false},onClick:()=>scheduleTooltipHide(),scales:{x:xScale(),...yScales()},plugins:{legend:{position:"bottom",labels:{color:chartTheme.foreground||"#e5e7eb"}},tooltip:{callbacks:{label:tooltipLabel}}}}});const canvas=byId("chart");canvas.addEventListener("pointerup",scheduleTooltipHide,{passive:true});canvas.addEventListener("touchend",scheduleTooltipHide,{passive:true})}

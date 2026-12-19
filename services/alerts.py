@@ -183,8 +183,11 @@ def extract_alarm_candidates(snapshot):
             candidates[item["key"]] = item
 
         sensor_specs = (
-            ("temperature", "Temperatursensor"),
-            ("humidity", "Feuchtesensor"),
+            ("temperature", "Zelttemperatur"),
+            ("humidity", "Zeltfeuchte"),
+            ("water_temperature", "Wassertemperatur"),
+            ("outside_temperature", "Außentemperatur"),
+            ("outside_humidity", "Außenfeuchte"),
         )
         for sensor_key, label in sensor_specs:
             sensor = station.get(sensor_key) or {}
@@ -198,6 +201,11 @@ def extract_alarm_candidates(snapshot):
                 else f"Seit {int(float(age))} Sekunden keine frischen Sensordaten."
             )
             fallback = (station.get("sensor_fallbacks") or {}).get(sensor_key) or {}
+            title = f"{label} ohne Daten"
+            if sensor.get("reason") == "sensor_fault":
+                title = f"{label}: Fühlerwert ungültig"
+            if sensor.get("detail"):
+                detail = f"{sensor.get('label') or label}: {sensor['detail']}"
             if fallback.get("configured") and fallback.get("unavailable"):
                 detail += (
                     f" Primärsensor {fallback.get('primary_label') or fallback.get('primary_source_id')}"
@@ -208,7 +216,7 @@ def extract_alarm_candidates(snapshot):
                 f"station:{station_id}:sensor:{sensor_key}:stale",
                 "sensor_stale",
                 "error",
-                f"{label} ohne Daten",
+                title,
                 detail,
                 station=station_id,
                 station_name=station_name,
@@ -229,14 +237,19 @@ def extract_alarm_candidates(snapshot):
             if fallback.get("active"):
                 since = fallback.get("since")
                 since_text = _time_text(float(since)) if since else "Zeitpunkt unbekannt"
+                primary_detail = (station.get(sensor_key) or {}).get("primary_detail")
+                detail = f"Primärsensor {primary} ausgefallen; Ersatzsensor {secondary} liefert gültige Werte. Umschaltung: {since_text}."
+                if primary_detail:
+                    detail += f" Ursache: {primary_detail}"
                 item = _candidate(
                     f"station:{station_id}:sensor:{sensor_key}:fallback",
                     "sensor_fallback", "warning", f"{label}: Fallback-Sensor aktiv",
-                    f"Primärsensor {primary} ausgefallen; Ersatzsensor {secondary} liefert gültige Werte. Umschaltung: {since_text}.",
+                    detail,
                     station=station_id, station_name=station_name,
                 )
                 candidates[item["key"]] = item
-            elif fallback.get("unavailable") and sensor_key not in {"temperature", "humidity"}:
+            elif (fallback.get("unavailable") and sensor_key not in {"temperature", "humidity"}
+                  and not (station.get(sensor_key) or {}).get("configured")):
                 item = _candidate(
                     f"station:{station_id}:sensor:{sensor_key}:fallback_unavailable",
                     "sensor_stale", "error", f"{label}: beide Sensoren ohne Daten",

@@ -9,6 +9,7 @@ liefert. Die Regelung verwendet für Frische weiterhin core.sensor_sources.
 """
 
 from copy import deepcopy
+import math
 import threading
 import time
 
@@ -18,11 +19,12 @@ _devices = {}
 
 
 def _float_or_none(value):
-    if value is None:
+    if value is None or isinstance(value, bool):
         return None
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -103,12 +105,10 @@ def update_mqtt_sensor_state(device_id, data, *, topic=None, now=None):
         current["online"] = True
         current["last_seen"] = timestamp
         current["last_state"] = timestamp
-        current["temperature"] = _float_or_none(
-            data.get("temperature", data.get("temp"))
-        )
-        current["humidity"] = _float_or_none(
-            data.get("humidity", data.get("hum"))
-        )
+        current["temperature"] = None if data.get("temperature_ok") is False else _float_or_none(
+            data.get("temperature", data.get("temp")))
+        current["humidity"] = None if data.get("humidity_ok") is False else _float_or_none(
+            data.get("humidity", data.get("hum")))
         current["rssi"] = _float_or_none(data.get("rssi"))
         current["uptime"] = _int_or_none(data.get("uptime"))
         current["publish_interval"] = _float_or_none(data.get("publish_interval"))

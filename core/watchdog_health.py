@@ -19,6 +19,7 @@ from core.devices import DEVICE_MODES, get_device_mode, get_device_params
 from core.hardware.actuator_health import actuator_poll_status, get_endpoint_health
 from core.hardware_assignments import DEVICE_HARDWARE, device_display_label
 from core.runtime import list_runtimes
+from core.sensor_sources import assigned_sensor_health
 from core.tents import DEFAULT_TENT_ID
 from core.timer_schedule import validate_timer_windows
 from services.growcam import camera_health_snapshot
@@ -70,7 +71,7 @@ def _assignment(cfg, key):
     }
 
 
-def _sensor_health(rt, key, *, now):
+def _sensor_health(rt, key, *, now, reading):
     st = rt.state
     cfg = rt.config
 
@@ -99,6 +100,7 @@ def _sensor_health(rt, key, *, now):
             age is None
             or age > SENSOR_TIMEOUT
             or stale_flag
+            or reading["stale"]
         )
     )
 
@@ -115,12 +117,16 @@ def _sensor_health(rt, key, *, now):
 
     return {
         **assignment,
-        "value": value,
+        "label": reading.get("label") if stale and reading.get("label") else assignment["label"],
+        "value": None if stale else value,
+        "reason": reading.get("reason") if stale else None,
+        "detail": reading.get("detail") if stale else None,
+        "primary_detail": reading.get("primary_detail"),
         "age": None if age is None else round(age, 1),
         "stale": stale,
         "state": state,
-        "active_source_id": active_source_id,
-        "fallback_active": fallback_active,
+        "active_source_id": None if stale else active_source_id,
+        "fallback_active": fallback_active and not stale,
         "fallback_since": (st.live_state.get("sensor_fallback_since") or {}).get(key) if fallback_active else None,
     }
 
@@ -131,8 +137,11 @@ def _fallback_health(rt, key, *, sensor=None):
     secondary = assignment["fallback_source_id"]
     live = rt.state.live_state
     source_id = (live.get("sensor_active_sources") or {}).get(key)
-    active = bool(secondary and source_id == secondary and
-                  (live.get("sensor_fallbacks") or {}).get(key))
+    fallback_active = (live.get("sensor_fallbacks") or {}).get(key)
+    if sensor is not None:
+        source_id = sensor.get("active_source_id")
+        fallback_active = sensor.get("fallback_active")
+    active = bool(secondary and source_id == secondary and fallback_active)
     unavailable = bool(primary and secondary and not source_id)
     return {
         "configured": bool(primary and secondary),
@@ -351,10 +360,15 @@ def _loop_health(rt, *, now):
 def station_health(rt, *, now=None):
     now = time.time() if now is None else float(now)
 
-    temperature = _sensor_health(rt, "temperature", now=now)
-    humidity = _sensor_health(rt, "humidity", now=now)
+    indoor = ("temperature", "humidity")
+    optional = ("outside_temperature", "outside_humidity", "water_temperature")
+    sensor_status = {key: assigned_sensor_health(rt, key, now=now) for key in (*indoor, *optional)}
+    for key in indoor:
+        sensor_status[key] = _sensor_health(rt, key, now=now, reading=sensor_status[key])
+    temperature = sensor_status["temperature"]
+    humidity = sensor_status["humidity"]
     fallbacks = {
-        key: _fallback_health(rt, key, sensor=(temperature if key == "temperature" else humidity if key == "humidity" else None))
+        key: _fallback_health(rt, key, sensor=sensor_status.get(key))
         for key in ("temperature", "humidity", "ppfd", "outside_temperature", "outside_humidity", "water_temperature")
     }
     loop = _loop_health(rt, now=now)
@@ -367,6 +381,7 @@ def station_health(rt, *, now=None):
     sensor_failsafe = bool(temperature["stale"] or humidity["stale"])
 
     states = [loop["state"], temperature["state"], humidity["state"], config["state"]]
+    states.extend(sensor_status[key]["state"] for key in optional if sensor_status[key]["configured"])
     if any(item["active"] for item in fallbacks.values()):
         states.append("warn")
     if hardware["state"] in ("error", "warn"):
@@ -398,8 +413,7 @@ def station_health(rt, *, now=None):
         "live_preflight": getattr(rt, "last_live_preflight", None),
         "overall": overall,
         "loop": loop,
-        "temperature": temperature,
-        "humidity": humidity,
+        **sensor_status,
         "sensor_fallbacks": fallbacks,
         "config": config,
         "hardware": hardware,
@@ -459,6 +473,7 @@ def controller_health(*, now=None):
     return {
         "threads": _thread_snapshot(),
         "mqtt": {
+            "connected": getattr(ctx, "MQTT_CONNECTED", None),
             "age": None if mqtt_age is None else round(mqtt_age, 1),
             "stale": mqtt_stale,
             "state": "warn" if mqtt_stale else "ok",

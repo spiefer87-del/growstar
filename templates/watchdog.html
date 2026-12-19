@@ -171,10 +171,8 @@ function renderSummary(snapshot){
         const safety = s.safety || {};
         return safety.active || safety.stale || safety.state === "error";
     }).length;
-    const sensorIssues = stations.filter(s =>
-        (s.temperature && s.temperature.configured && s.temperature.stale) ||
-        (s.humidity && s.humidity.configured && s.humidity.stale)
-    ).length;
+    const monitoredSensors = ["temperature", "humidity", "outside_temperature", "outside_humidity", "water_temperature"];
+    const sensorIssues = stations.filter(s => monitoredSensors.some(key => s[key]?.configured && s[key].stale)).length;
     const fallbackCount = stations.reduce((count,s) => count + Object.values(s.sensor_fallbacks || {}).filter(item => item.active).length,0);
     const cameras = snapshot.cameras || [];
     const cameraIssues = cameras.filter(c => c.stale || c.archive_stale).length;
@@ -186,7 +184,7 @@ function renderSummary(snapshot){
     root.innerHTML = [
         `<div class="summary-card"><span>Stationen</span><strong>${stations.length}</strong><div class="summary-detail">${live} LIVE · ${shadow} SHADOW</div></div>`,
         `<div class="summary-card"><span>Safety</span><strong>${badge(safetyIssues ? `${safetyIssues} FEHLER` : "NORMAL", safetyIssues ? "error" : "ok")}</strong><div class="summary-detail">${safetyIssues ? "Mindestens eine Station braucht Aufmerksamkeit" : "Kein aktiver stationsbezogener Failsafe"}</div></div>`,
-        `<div class="summary-card"><span>Sensoren</span><strong>${badge(sensorIssues ? `${sensorIssues} STALE` : (fallbackCount ? `${fallbackCount} FALLBACK` : "FRISCH"), sensorIssues ? "error" : (fallbackCount ? "warn" : "ok"))}</strong><div class="summary-detail">${fallbackCount ? "Ersatzsensor aktiv; Messwerte bleiben gültig" : "Nur zugeordnete Temperatur-/Feuchtequellen"}</div></div>`,
+        `<div class="summary-card"><span>Sensoren</span><strong>${badge(sensorIssues ? `${sensorIssues} FEHLER` : (fallbackCount ? `${fallbackCount} FALLBACK` : "FRISCH"), sensorIssues ? "error" : (fallbackCount ? "warn" : "ok"))}</strong><div class="summary-detail">${fallbackCount ? "Ersatzsensor aktiv; Messwerte bleiben gültig" : "Zugeordnete Temperatur-, Feuchte- und Wasserfühler"}</div></div>`,
         `<div class="summary-card"><span>Kameras</span><strong>${badge(cameraIssues ? `${cameraIssues} FEHLER` : (cameras.length ? "AKTIV" : "KEINE"), cameraIssues ? "error" : (cameras.length ? "ok" : "inactive"))}</strong><div class="summary-detail">${cameras.length} überwacht · Standbild und Zeitraffer</div></div>`,
         `<div class="summary-card"><span>Controller</span><strong>${badge(stoppedThreads ? `${stoppedThreads} THREAD STOP` : "THREADS OK", controllerState)}</strong><div class="summary-detail">${threads.length} überwachte Worker</div></div>`,
         `<div class="summary-card"><span>MQTT</span><strong>${badge(controller.mqtt?.stale ? "STALE" : "AKTIV", controller.mqtt?.stale ? "warn" : "ok")}</strong><div class="summary-detail">Letzte Nachricht ${ageText(controller.mqtt?.age)}</div></div>`
@@ -258,6 +256,9 @@ function renderStations(stations){
         const modeText = modeLabels[runtimeMode] || runtimeMode.toUpperCase();
         const temp = s.temperature || {}, hum = s.humidity || {}, loop = s.loop || {}, cfg = s.config || {}, hw = s.hardware || {}, safety = s.safety || {};
         const fallbackNames = {temperature:"Temperatur",humidity:"Feuchte",ppfd:"Helligkeit",outside_temperature:"Außentemperatur",outside_humidity:"Außenfeuchte",water_temperature:"Wassertemperatur"};
+        const sensorCell = (key, reading, unit) => `<div class="health-cell"><span>${fallbackNames[key]}</span><strong>${reading.stale ? badge("KEIN MESSWERT", "error") : valueText(reading.value, unit)}</strong><div class="health-detail">${reading.configured ? `${reading.fallback_active ? "Fallback: " : ""}${esc((reading.fallback_active && reading.fallback_label) || reading.label || reading.source_id || "Sensor")}${reading.detail ? ` · ${esc(reading.detail)}` : reading.age != null ? ` · ${ageText(reading.age)}` : ""}` : "nicht zugeordnet"}</div></div>`;
+        const optionalSensors = [["outside_temperature", " °C"], ["outside_humidity", " %"], ["water_temperature", " °C"]]
+            .filter(([key]) => s[key]?.configured).map(([key, unit]) => sensorCell(key, s[key], unit)).join("");
         const fallbackDetails = Object.entries(s.sensor_fallbacks || {}).filter(([,item]) => item.active).map(([key,item]) =>
             `<div class="endpoint-row"><div><div class="endpoint-name">${esc(fallbackNames[key] || key)} · Fallback aktiv</div><div class="endpoint-meta">Primär: ${esc(item.primary_label || item.primary_source_id)} → Ersatz: ${esc(item.fallback_label || item.fallback_source_id)} · seit ${item.since ? new Date(Number(item.since)*1000).toLocaleString("de-DE") : "unbekannt"}</div></div><div>${badge("ERSATZSENSOR", "warn")}</div></div>`
         ).join("");
@@ -316,8 +317,9 @@ function renderStations(stations){
             </div>
             <div class="station-health">
                 <div class="health-cell"><span>Regelkreis</span><strong>${badge(loop.stale ? "STALE" : (loop.expected ? "OK" : "INAKTIV"), loop.state)}</strong><div class="health-detail">Heartbeat ${ageText(loop.age)}</div></div>
-                <div class="health-cell"><span>Temperatur</span><strong>${valueText(temp.value," °C")}</strong><div class="health-detail">${temp.configured ? `${temp.fallback_active ? "Fallback: " : ""}${esc(temp.fallback_active ? temp.fallback_label : temp.label || temp.source_id || "Sensor")} · ${ageText(temp.age)}` : "nicht zugeordnet"}</div></div>
-                <div class="health-cell"><span>Feuchte</span><strong>${valueText(hum.value," %")}</strong><div class="health-detail">${hum.configured ? `${hum.fallback_active ? "Fallback: " : ""}${esc(hum.fallback_active ? hum.fallback_label : hum.label || hum.source_id || "Sensor")} · ${ageText(hum.age)}` : "nicht zugeordnet"}</div></div>
+                ${sensorCell("temperature", temp, " °C")}
+                ${sensorCell("humidity", hum, " %")}
+                ${optionalSensors}
                 <div class="health-cell"><span>Hardware</span><strong>${badge(hwText, hwState)}</strong><div class="health-detail">${hw.actuation_blocked ? "Aktorik gesperrt" : "Aktorik freigegeben"}; zentraler Read-only Poll</div></div>
                 <div class="health-cell"><span>Safety</span><strong>${badge(safetyText, safetyState)}</strong><div class="health-detail">${safetyDetail}</div></div>
                 <div class="health-cell"><span>Config / Failsafe</span><strong>${badge(cfg.ok ? "CONFIG OK" : "CONFIG FEHLER", cfg.state)}</strong><div class="health-detail">Legacy Sensor-Failsafe: ${s.sensor_failsafe?.active ? "AKTIV" : "aus"}</div>${issues}</div>

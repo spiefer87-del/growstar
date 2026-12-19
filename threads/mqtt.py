@@ -1,5 +1,7 @@
 import time
 
+import core.context as ctx
+
 from services.mqtt import (
     create_client,
     MQTT_BROKER,
@@ -30,6 +32,7 @@ def mqtt_thread():
 
             print("❌ MQTT Thread Fehler:", e)
 
+        ctx.MQTT_CONNECTED = False
         print("🔁 MQTT reconnect in 5s")
 
         time.sleep(5)

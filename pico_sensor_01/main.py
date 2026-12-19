@@ -188,23 +188,19 @@ def read_dht22():
 
 def read_ds18b20():
     if not scan_ds18b20():
-        return None
+        return None, "not_found"
 
     try:
         ds_sensor.convert_temp()
         time.sleep_ms(750)
-        value = ds_sensor.read_temp(ds_roms[0])
-
-        if value is None:
-            return None
-
-        return float(value)
-
+        value = float(ds_sensor.read_temp(ds_roms[0]))
+        if not -55.0 <= value <= 125.0:
+            return None, "invalid_value"
+        return value, None
     except Exception as exc:
         print("DS18B20 Fehler:", exc)
-        # Bei naechstem Zyklus neu suchen koennen.
         ds_roms[:] = []
-        return None
+        return None, "read_error"
 
 
 # ============================================================
@@ -536,8 +532,7 @@ def connect_mqtt():
         )
 
         # Broker markiert den Pico automatisch offline, wenn die Verbindung
-        # unerwartet abbricht. Growstar wertet /status heute noch nicht aus,
-        # das Topic ist aber fuer Diagnose/Watchdog bereits vorbereitet.
+        # unerwartet abbricht. Der Watchdog kann das vom Fühlerfehler unterscheiden.
         client.set_last_will(
             TOPIC_STATUS,
             _status_payload(False, "lost_connection"),
@@ -577,7 +572,7 @@ def publish_sensor_state():
     # Beide Sensoren unabhaengig lesen. Ein DHT-Fehler darf den DS18B20 nicht
     # blockieren und umgekehrt.
     dht_temp, humidity = read_dht22()
-    temperature = read_ds18b20()
+    temperature, temperature_error = read_ds18b20()
 
     # Historische Semantik beibehalten:
     # - Growstar-Temperatur = DS18B20
@@ -595,12 +590,17 @@ def publish_sensor_state():
         "uptime": _uptime_seconds(),
         "temperature_sensor": "ds18b20",
         "humidity_sensor": "dht22",
+        "temperature_ok": temperature is not None,
+        "humidity_ok": humidity is not None and 0 <= humidity <= 100,
     }
 
     if temperature is not None:
         payload["temperature"] = round(temperature, 2)
 
-    if humidity is not None:
+    if temperature_error is not None:
+        payload["temperature_error"] = temperature_error
+
+    if payload["humidity_ok"]:
         payload["humidity"] = round(humidity, 2)
 
     if dht_temp is not None:
@@ -610,12 +610,7 @@ def publish_sensor_state():
     if rssi is not None:
         payload["rssi"] = rssi
 
-    # Wenn beide fuer Growstar relevanten Messwerte fehlen, kein State-Paket
-    # senden. Dadurch wird ein defekter Pico/Sensor nicht kuenstlich "frisch".
-    if temperature is None and humidity is None:
-        print("Keine gueltigen Sensorwerte - kein MQTT State gesendet")
-        return False
-
+    # Der Zustand wird auch bei zwei defekten Fühlern gesendet.
     message = _json_bytes(payload)
 
     # State bewusst NICHT retained senden. Ein alter Retain-Wert duerfte nach

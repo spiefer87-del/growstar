@@ -18,8 +18,8 @@ def main():
     history=(ROOT/"templates/environment_history.html").read_text(encoding="utf-8")
 
     req('"ppfd": "ppfd"' in sensor,"PPFD besitzt Feld-Default")
-    req('_read_assigned_value(\n        "ppfd"' in sensor,"Runtime liest PPFD-Zuweisung")
-    req('st.live_state["light_ppfd"] = ppfd_raw' in sensor,"Runtime erhält PPFD-Livewert")
+    req('ppfd = health["ppfd"]' in sensor,"Runtime liest PPFD-Zuweisung")
+    req('st.live_state["light_ppfd"] = ppfd["value"]' in sensor,"Runtime erhält PPFD-Livewert")
     req('st.live_state.pop("light_ppfd", None)' in sensor,"Stale PPFD wird entfernt")
     req('light_ppfd = live.get("light_ppfd")' in tents,"State API bevorzugt Runtime-PPFD")
     req('ppfd_val = st.live_state.get("light_ppfd")' in thread,"DB-Zyklus liest PPFD")

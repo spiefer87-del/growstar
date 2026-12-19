@@ -28,6 +28,13 @@
         }
         for (const key of selected) {
             const item = sources[key], source = state[item.source];
+            const health = state.sensor_health?.[item.sensor];
+            if (health?.stale) {
+                const row = document.createElement('span');
+                row.textContent = `${item.label}: ${health.label || 'Sensor'} · ${health.detail || 'kein aktueller Messwert'}`;
+                element.appendChild(row);
+                continue;
+            }
             const label = typeof source === 'string' ? source : source?.label;
             const value = state[item.field];
             const age = key === 'temp' ? state.temp_age : key === 'hum' ? state.hum_age : null;

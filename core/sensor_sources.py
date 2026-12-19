@@ -8,6 +8,7 @@ import core.state as controller_state
 
 from core.runtime import resolve_runtime
 from core.constants import SENSOR_TIMEOUT
+from core.mqtt_sensor_devices import get_mqtt_sensor_device
 
 
 # ----------------------------------------------------
@@ -30,6 +31,7 @@ def update_sensor_source(
     rssi=None,
     raw=None,
     observed_at=None,
+    replace_fields=(),
 ):
     if not source_id:
         return None
@@ -69,11 +71,11 @@ def update_sensor_source(
         source["last_seen"] = sample_seen
         source["online"] = 0 <= (now - sample_seen) <= SENSOR_TIMEOUT
 
-        if temperature is not None:
-            source["temperature"] = float(temperature)
-
-        if humidity is not None:
-            source["humidity"] = float(humidity)
+        for field, value in (("temperature", temperature), ("humidity", humidity)):
+            if value is not None:
+                source[field] = float(value)
+            elif field in replace_fields:
+                source.pop(field, None)
 
         if ppfd is not None:
             source["ppfd"] = float(ppfd)
@@ -136,55 +138,17 @@ def _calculate_vpd(temp, hum):
         return None
 
 
-def _read_assignment(sensor_name, runtime=None):
-    rt = resolve_runtime(runtime)
-    assignments = rt.config.get("SENSOR_ASSIGNMENTS", {})
-    return assignments.get(sensor_name, {})
+SENSOR_FIELDS = {
+    "temperature": "temperature",
+    "humidity": "humidity",
+    "outside_temperature": "temperature",
+    "outside_humidity": "humidity",
+    "water_temperature": "temperature",
+    "ppfd": "ppfd",
+}
 
+_MEASUREMENT_NAMES = {"temperature": "Temperatur", "humidity": "Luftfeuchte", "ppfd": "Lichtmessung"}
 
-def _read_assigned_value(sensor_name, runtime=None):
-    assignment = _read_assignment(sensor_name, runtime=runtime)
-    if not isinstance(assignment, dict):
-        assignment = {}
-    default_field = {
-        "temperature": "temperature", "humidity": "humidity", "ppfd": "ppfd",
-        "outside_temperature": "temperature", "outside_humidity": "humidity",
-        "water_temperature": "temperature",
-    }.get(sensor_name)
-
-    def candidate(configured):
-        source = get_sensor_source(configured.get("source_id"))
-        field = configured.get("field") or default_field
-        if not _source_is_fresh(source):
-            return None, source
-        try:
-            value = float(source.get(field))
-        except (TypeError, ValueError):
-            return None, source
-        if not math.isfinite(value):
-            return None, source
-        if field == "humidity" and not 0 <= value <= 100:
-            return None, source
-        if field == "temperature" and not -30 <= value <= 100:
-            return None, source
-        if field == "ppfd" and value < 0:
-            return None, source
-        return value, source
-
-    value, source = candidate(assignment)
-    if value is not None:
-        return value, source, assignment
-    fallback = assignment.get("fallback")
-    if isinstance(fallback, dict) and fallback.get("source_id") != assignment.get("source_id"):
-        fallback_value, fallback_source = candidate(fallback)
-        if fallback_value is not None:
-            return fallback_value, fallback_source, {**fallback, "fallback_active": True}
-    return None, source, assignment
-
-
-# ----------------------------------------------------
-# Zentrale Anwendung für Regelung
-# ----------------------------------------------------
 
 def _source_last_seen(source):
     try:
@@ -203,6 +167,102 @@ def _source_is_fresh(source, now=None):
     return 0 <= age <= SENSOR_TIMEOUT
 
 
+def _probe_reading(assignment, sensor_name, now):
+    source_id = str(assignment.get("source_id") or "")
+    source = get_sensor_source(source_id) or {}
+    seen = _source_last_seen(source)
+    is_mqtt = source_id.startswith("mqtt:") or source.get("type") == "mqtt"
+    device = get_mqtt_sensor_device(source_id[5:]) if source_id.startswith("mqtt:") else None
+    label = assignment.get("label") or source.get("label") or (device or {}).get("name") or source_id
+    result = {"source_id": source_id, "label": label, "last_seen": seen or None, "value": None}
+
+    if is_mqtt and ctx.MQTT_CONNECTED is False:
+        return {**result, "reason": "mqtt_disconnected", "detail": "MQTT-Verbindung am Raspberry Pi unterbrochen."}
+    if device and not device["online"]:
+        return {**result, "reason": "mqtt_offline", "detail": "Der Sensorcontroller hat sich bei MQTT offline gemeldet."}
+    if not _source_is_fresh(source, now) or (is_mqtt and seen < ctx.MQTT_CONNECTED_AT):
+        detail = "Keine frischen MQTT-Messpakete." if is_mqtt else "Keine frischen Sensordaten."
+        return {**result, "reason": "no_data", "detail": detail}
+
+    raw = source.get("raw")
+    if not isinstance(raw, dict):
+        raw = {}
+    field = assignment.get("field") or SENSOR_FIELDS[sensor_name]
+    value = source.get(field)
+    name = _MEASUREMENT_NAMES.get(field, "Messung")
+    prefix = "MQTT-Messpakete kommen an. " if is_mqtt else ""
+    if raw.get(f"{field}_ok") is False:
+        error = str(raw.get(f"{field}_error") or "")
+        if field == "temperature":
+            message = {
+                "not_found": "Der Controller erkennt keinen Temperaturfühler.",
+                "read_error": "Der Controller meldet einen Lesefehler am Temperaturfühler.",
+                "invalid_value": "Der Controller meldet eine ungültige Temperatur.",
+            }.get(error, "Der Temperaturfühler meldet einen Fehler.")
+        else:
+            message = f"Der Controller meldet einen Fehler bei der Messung ({name})."
+        return {**result, "reason": "sensor_fault", "detail": prefix + message}
+
+    if value is None:
+        return {**result, "reason": "sensor_fault", "detail": prefix + f"Keine gültige Messung für {name}."}
+    try:
+        value = float(value) if not isinstance(value, bool) else math.nan
+    except (TypeError, ValueError, OverflowError):
+        value = math.nan
+    invalid = (
+        not math.isfinite(value)
+        or (field == "humidity" and not 0 <= value <= 100)
+        or (field == "temperature" and not -30 <= value <= 100)
+        or (field == "ppfd" and value < 0)
+    )
+    if invalid:
+        return {**result, "reason": "sensor_fault", "detail": prefix + f"Ungültiger Messwert für {name}."}
+
+    if (value == 0 and is_mqtt and field == "temperature"
+            and raw.get("temperature_sensor") == "ds18b20"
+            and sensor_name in ("temperature", "water_temperature")):
+        detail = "Der DS18B20 meldet 0 °C. Für diese Zelt- oder Tankmessung gilt der Wert als unplausibel."
+        return {**result, "reason": "sensor_fault", "detail": prefix + detail}
+    return {**result, "value": value, "reason": None, "detail": None}
+
+
+def assigned_sensor_health(runtime, sensor_name, *, now=None):
+    """Check the selected measurement separately from the source heartbeat."""
+    assignments = runtime.config.get("SENSOR_ASSIGNMENTS") or {}
+    assignment = assignments.get(sensor_name) if isinstance(assignments, dict) else None
+    if not isinstance(assignment, dict) or not assignment.get("source_id"):
+        return {"configured": False, "stale": False, "state": "unconfigured", "value": None}
+
+    now = time.time() if now is None else now
+    primary = _probe_reading(assignment, sensor_name, now)
+    fallback = assignment.get("fallback")
+    result = primary
+    fallback_active = False
+    if primary["value"] is None and isinstance(fallback, dict) and fallback.get("source_id") and fallback["source_id"] != primary["source_id"]:
+        backup = _probe_reading(fallback, sensor_name, now)
+        if backup["value"] is not None:
+            result = backup
+            fallback_active = True
+        else:
+            result = {**primary, "detail": f'{primary["detail"]} Ersatzsensor {backup["label"]}: {backup["detail"]}'}
+    stale = result["value"] is None
+    return {
+        **result,
+        "configured": True,
+        "stale": stale,
+        "state": "error" if stale else "warn" if fallback_active else "ok",
+        "active_source_id": None if stale else result["source_id"],
+        "fallback_active": fallback_active,
+        "primary_detail": primary["detail"],
+    }
+
+
+def _active_source(reading):
+    if reading["value"] is None:
+        return None
+    return {key: reading[key] for key in ("source_id", "label", "last_seen")}
+
+
 def apply_sensor_assignments(runtime=None):
     """Überträgt frische Controller-Sensorquellen in den State eines Zeltes.
 
@@ -215,105 +275,34 @@ def apply_sensor_assignments(runtime=None):
     st = rt.state
     cfg = rt.config
 
-    temp_raw, temp_source, temp_assignment = _read_assigned_value(
-        "temperature",
-        runtime=rt,
-    )
-    hum_raw, hum_source, hum_assignment = _read_assigned_value(
-        "humidity",
-        runtime=rt,
-    )
-    ppfd_raw, ppfd_source, ppfd_assignment = _read_assigned_value(
-        "ppfd",
-        runtime=rt,
-    )
-    outside_temp_raw, outside_temp_source, outside_temp_assignment = (
-        _read_assigned_value(
-            "outside_temperature",
-            runtime=rt,
-        )
-    )
-    outside_hum_raw, outside_hum_source, outside_hum_assignment = (
-        _read_assigned_value(
-            "outside_humidity",
-            runtime=rt,
-        )
-    )
-    water_raw, water_source, water_assignment = _read_assigned_value(
-        "water_temperature", runtime=rt,
-    )
+    now = time.time()
+    health = {name: assigned_sensor_health(rt, name, now=now) for name in SENSOR_FIELDS}
+    temperature = health["temperature"]
+    humidity = health["humidity"]
+    ppfd = health["ppfd"]
+    outside_temperature = health["outside_temperature"]
+    outside_humidity = health["outside_humidity"]
+    water = health["water_temperature"]
 
-    if ppfd_raw is None:
+    if ppfd["value"] is None:
         assignments = cfg.get("SENSOR_ASSIGNMENTS", {})
         for sensor_name in ("temperature", "humidity"):
             assignment = (assignments or {}).get(sensor_name) or {}
             source_id = str(assignment.get("source_id") or "").strip()
             if not source_id.startswith("spiderfarmer:"):
                 continue
-            candidate = get_sensor_source(source_id)
-            if not isinstance(candidate, dict) or not _source_is_fresh(candidate, now=time.time()) or candidate.get("ppfd") is None:
-                continue
-            try:
-                ppfd_raw = float(candidate.get("ppfd"))
-            except (TypeError, ValueError):
-                continue
-            if not math.isfinite(ppfd_raw) or ppfd_raw < 0:
-                ppfd_raw = None
-                continue
-            ppfd_source = candidate
-            ppfd_assignment = {
-                "source_id": source_id,
-                "field": "ppfd",
-                "label": candidate.get("label") or source_id,
-            }
-            break
-
-    now = time.time()
-    temp_last_seen = _source_last_seen(temp_source)
-    hum_last_seen = _source_last_seen(hum_source)
-    ppfd_last_seen = _source_last_seen(ppfd_source)
-    outside_temp_last_seen = _source_last_seen(outside_temp_source)
-    outside_hum_last_seen = _source_last_seen(outside_hum_source)
-    temp_fresh = temp_raw is not None and _source_is_fresh(temp_source, now)
-    hum_fresh = hum_raw is not None and _source_is_fresh(hum_source, now)
-    ppfd_fresh = ppfd_raw is not None and _source_is_fresh(ppfd_source, now)
-    outside_temp_fresh = (
-        outside_temp_raw is not None
-        and _source_is_fresh(outside_temp_source, now)
-    )
-    outside_hum_fresh = (
-        outside_hum_raw is not None
-        and _source_is_fresh(outside_hum_source, now)
-    )
-    water_fresh = water_raw is not None and _source_is_fresh(water_source, now)
-
-    changed = False
+            candidate = _probe_reading({"source_id": source_id}, "ppfd", now)
+            if candidate["value"] is not None:
+                ppfd = {**candidate, "active_source_id": source_id}
+                break
 
     with rt.state_lock:
-        fallback_states = {
-            name: bool(assignment.get("fallback_active"))
-            for name, assignment in (
-                ("temperature", temp_assignment), ("humidity", hum_assignment),
-                ("ppfd", ppfd_assignment),
-                ("outside_temperature", outside_temp_assignment),
-                ("outside_humidity", outside_hum_assignment),
-                ("water_temperature", water_assignment),
-            )
-        }
+        fallback_states = {name: item.get("fallback_active", False) for name, item in health.items()}
         previous_fallbacks = st.live_state.get("sensor_fallbacks") or {}
         previous_since = st.live_state.get("sensor_fallback_since") or {}
         previous_sources = st.live_state.get("sensor_active_sources") or {}
-        selected_sources = {
-            name: assignment.get("source_id") if value is not None else None
-            for name, value, assignment in (
-                ("temperature", temp_raw, temp_assignment),
-                ("humidity", hum_raw, hum_assignment),
-                ("ppfd", ppfd_raw, ppfd_assignment),
-                ("outside_temperature", outside_temp_raw, outside_temp_assignment),
-                ("outside_humidity", outside_hum_raw, outside_hum_assignment),
-                ("water_temperature", water_raw, water_assignment),
-            )
-        }
+        selected_sources = {name: item.get("active_source_id") for name, item in health.items()}
+        selected_sources["ppfd"] = ppfd.get("active_source_id")
         st.live_state["sensor_fallbacks"] = fallback_states
         st.live_state["sensor_fallback_since"] = {
             name: previous_since.get(name)
@@ -322,142 +311,61 @@ def apply_sensor_assignments(runtime=None):
             for name, active in fallback_states.items() if active
         }
         st.live_state["sensor_active_sources"] = selected_sources
-        if water_fresh and math.isfinite(water_raw) and -30 <= water_raw <= 100:
-            st.live_state["water_temp"] = water_raw
-            st.live_state["water_temp_source"] = {
-                "source_id": water_assignment.get("source_id"),
-                "label": water_assignment.get("label") or (water_source or {}).get("label")
-                    or water_assignment.get("source_id"),
-                "last_seen": _source_last_seen(water_source),
-            }
-            changed = True
-        else:
-            st.live_state["water_temp"] = None
-            st.live_state["water_temp_source"] = None
-        # Nur der Empfangszeitpunkt der tatsächlich verwendeten Quelle zählt.
-        # Falls beide Quellen ausfallen, wird der Zeitstempel unten gelöscht,
-        # damit auch der bestehende Hardware-Failsafe sicher greift.
-        if temp_last_seen > 0:
-            st.last_ds_time = temp_last_seen
+        st.live_state["sensor_health"] = health
+        st.live_state["water_temp"] = water["value"]
+        st.live_state["water_temp_source"] = _active_source(water)
+        changed = water["value"] is not None
 
-        if hum_last_seen > 0:
-            st.last_dht_time = hum_last_seen
-
-        if temp_fresh:
-            temp_offset = float(cfg.get("TEMP_OFFSET", 0.0))
-            temp = temp_raw + temp_offset
-
-            st.live_state["temp_raw"] = temp_raw
-            st.live_state["temp"] = temp
-
+        temp_raw = temperature["value"]
+        st.live_state["temp_raw"] = temp_raw
+        st.last_ds_time = temperature["last_seen"] if temp_raw is not None else 0
+        st.temp_stale = temp_raw is None
+        if temp_raw is not None:
+            temp = temp_raw + float(cfg.get("TEMP_OFFSET", 0.0))
             st.last_temp_raw = temp_raw
             st.last_ds_temp = temp
-            st.temp_stale = False
-
-            st.live_state["temp_source"] = (
-                temp_assignment.get("label")
-                or (temp_source or {}).get("label")
-                or temp_assignment.get("source_id")
-            )
-
+            st.live_state["temp"] = temp
+            st.live_state["temp_source"] = temperature["label"]
             changed = True
         else:
-            st.last_ds_time = 0
-            st.temp_stale = True
-            st.live_state["temp_raw"] = None
             st.live_state["temp"] = None
             st.live_state["temp_source"] = None
 
-        if hum_fresh:
-            hum_offset = float(cfg.get("HUM_OFFSET", 0.0))
-            hum = hum_raw + hum_offset
-
-            st.live_state["hum_raw"] = hum_raw
-            st.live_state["hum"] = hum
-
+        hum_raw = humidity["value"]
+        st.live_state["hum_raw"] = hum_raw
+        st.last_dht_time = humidity["last_seen"] if hum_raw is not None else 0
+        st.hum_stale = hum_raw is None
+        if hum_raw is not None:
+            hum = hum_raw + float(cfg.get("HUM_OFFSET", 0.0))
             st.last_hum_raw = hum_raw
             st.last_hum = hum
-            st.hum_stale = False
-
-            st.live_state["hum_source"] = (
-                hum_assignment.get("label")
-                or (hum_source or {}).get("label")
-                or hum_assignment.get("source_id")
-            )
-
+            st.live_state["hum"] = hum
+            st.live_state["hum_source"] = humidity["label"]
             changed = True
         else:
-            st.last_dht_time = 0
-            st.hum_stale = True
-            st.live_state["hum_raw"] = None
             st.live_state["hum"] = None
             st.live_state["hum_source"] = None
 
-        if ppfd_fresh:
-            st.live_state["light_ppfd"] = ppfd_raw
-            st.live_state["light_ppfd_source"] = {
-                "source_id": ppfd_assignment.get("source_id"),
-                "label": (
-                    ppfd_assignment.get("label")
-                    or (ppfd_source or {}).get("label")
-                    or ppfd_assignment.get("source_id")
-                ),
-                "last_seen": ppfd_last_seen,
-            }
+        if ppfd["value"] is not None:
+            st.live_state["light_ppfd"] = ppfd["value"]
+            st.live_state["light_ppfd_source"] = _active_source(ppfd)
             changed = True
         else:
             st.live_state.pop("light_ppfd", None)
             st.live_state.pop("light_ppfd_source", None)
 
-        # Außenquellen besitzen eigene Kalibrierwerte. Die Innen-Offsets
-        # bleiben dadurch ausschließlich den Regelquellen im Zelt zugeordnet.
-        # Der VPD-Kern rechnet mit den korrigierten Außenwerten; RAW bleibt für
-        # die nachvollziehbare Kalibrierung separat sichtbar.
-        if outside_temp_fresh:
-            outside_temp_offset = float(
-                cfg.get("OUTSIDE_TEMP_OFFSET", 0.0)
-            )
-            outside_temp = float(outside_temp_raw) + outside_temp_offset
-
-            st.live_state["outside_temp_raw"] = float(outside_temp_raw)
-            st.live_state["outside_temp"] = outside_temp
-            st.live_state["outside_temp_source"] = {
-                "source_id": outside_temp_assignment.get("source_id"),
-                "label": (
-                    outside_temp_assignment.get("label")
-                    or (outside_temp_source or {}).get("label")
-                    or outside_temp_assignment.get("source_id")
-                ),
-                "last_seen": outside_temp_last_seen,
-            }
-            changed = True
-        else:
-            st.live_state["outside_temp_raw"] = None
-            st.live_state["outside_temp"] = None
-            st.live_state["outside_temp_source"] = None
-
-        if outside_hum_fresh:
-            outside_hum_offset = float(
-                cfg.get("OUTSIDE_HUM_OFFSET", 0.0)
-            )
-            outside_hum = float(outside_hum_raw) + outside_hum_offset
-
-            st.live_state["outside_hum_raw"] = float(outside_hum_raw)
-            st.live_state["outside_hum"] = outside_hum
-            st.live_state["outside_hum_source"] = {
-                "source_id": outside_hum_assignment.get("source_id"),
-                "label": (
-                    outside_hum_assignment.get("label")
-                    or (outside_hum_source or {}).get("label")
-                    or outside_hum_assignment.get("source_id")
-                ),
-                "last_seen": outside_hum_last_seen,
-            }
-            changed = True
-        else:
-            st.live_state["outside_hum_raw"] = None
-            st.live_state["outside_hum"] = None
-            st.live_state["outside_hum_source"] = None
+        # Außenwerte behalten ihre eigenen Kalibrierwerte.
+        for key, offset_key, reading in (
+            ("outside_temp", "OUTSIDE_TEMP_OFFSET", outside_temperature),
+            ("outside_hum", "OUTSIDE_HUM_OFFSET", outside_humidity),
+        ):
+            raw = reading["value"]
+            st.live_state[f"{key}_raw"] = raw
+            st.live_state[f"{key}_source"] = _active_source(reading)
+            st.live_state[key] = None
+            if raw is not None:
+                st.live_state[key] = raw + float(cfg.get(offset_key, 0.0))
+                changed = True
 
         st.live_state["vpd"] = _calculate_vpd(
             st.live_state.get("temp"),

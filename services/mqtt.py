@@ -1,4 +1,5 @@
 import json
+import math
 import re
 import time
 
@@ -30,11 +31,12 @@ _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
 def _float_or_none(value):
-    if value is None:
+    if value is None or isinstance(value, bool):
         return None
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    except (TypeError, ValueError, OverflowError):
         return None
 
 
@@ -107,6 +109,10 @@ def _handle_generic_sensor_message(topic, data):
 
     temperature = _float_or_none(data.get("temperature", data.get("temp")))
     humidity = _float_or_none(data.get("humidity", data.get("hum")))
+    if data.get("temperature_ok") is False:
+        temperature = None
+    if data.get("humidity_ok") is False:
+        humidity = None
     battery = _float_or_none(data.get("battery"))
     rssi = _float_or_none(data.get("rssi"))
 
@@ -141,6 +147,7 @@ def _handle_generic_sensor_message(topic, data):
         battery=battery,
         rssi=rssi,
         raw=data,
+        replace_fields=("temperature", "humidity"),
     )
 
     return True
@@ -153,9 +160,12 @@ def on_connect(client, userdata, flags, reason_code, properties):
         connected = reason_code == 0
 
     if not connected:
+        ctx.MQTT_CONNECTED = False
         print("❌ MQTT Verbindung fehlgeschlagen:", reason_code)
         return
 
+    ctx.MQTT_CONNECTED_AT = time.time()
+    ctx.MQTT_CONNECTED = True
     print("✅ MQTT verbunden")
 
     client.subscribe([
@@ -169,14 +179,22 @@ def on_connect(client, userdata, flags, reason_code, properties):
     )
 
 
+def on_disconnect(client, userdata, disconnect_flags, reason_code, properties):
+    ctx.MQTT_CONNECTED = False
+
+
 def on_message(client, userdata, msg):
-    ctx.MQTT_LAST_MSG = time.time()
+    topic = str(msg.topic or "")
+    retained = bool(getattr(msg, "retain", False))
+    # An old snapshot replayed on subscribe cannot prove a fresh reading.
+    if retained and _device_id_from_topic(topic, "state") is not None:
+        return
+    if not retained:
+        ctx.MQTT_LAST_MSG = time.time()
 
     data = _decode_payload(msg)
     if data is None:
         return
-
-    topic = str(msg.topic or "")
 
     try:
         if _handle_sensor_status(topic, data):
@@ -193,5 +211,6 @@ def create_client():
         callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
     )
     client.on_connect = on_connect
+    client.on_disconnect = on_disconnect
     client.on_message = on_message
     return client
