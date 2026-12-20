@@ -1,44 +1,67 @@
-Growstar 3.18.18 – Spider Farmer nach Stromausfall
-Basis ist GitHub main af80df6, Growstar 3.18.16 vom 08.12.2026.
-Das Update kann direkt auf 3.18.16 installiert werden. Pico 3.18.17 ist separat.
+# Growstar 3.18.22
 
-Wenn Router, DNS, Ethernet oder der Access Point beim Hochfahren noch
-nicht bereit sind, startet systemd den Spider-Farmer-Netzwerkdienst nach
-20 Sekunden erneut. Die bereits aktivierte Bridge startet bei erfolgreichem
-Netzwerkstart mit. Bei fehlender Konfiguration oder fehlenden Zugangsdaten
-bricht die Prüfung ab. Die Ursache steht im Journal.
+Basis: GitHub main e53ca3176bbda52080d67c7f6ad7bde049a64a43 (3.18.21).
+Dieses Update betrifft ausschließlich Growstar, nicht FactoryOS.
 
-Vor dem Einschalten des Access Points richtet der Dienst die Umleitung
-zur Bridge ein und prüft das Ziel. Eine bereits direkt aufgebaute Verbindung
-aus dem SF-WLAN auf TCP-Port 8883 wird beim nächsten Datenpaket zurückgesetzt,
-damit der Controller sich über die lokale Bridge verbindet.
+## Energie
 
-Installation auf dem Raspberry Pi
+Alle vier Kacheln sind anklickbar. Sie öffnen die zugehörige Detailgruppe
+und springen zur Detailkarte:
+- Aktuelle Leistung: Aktuelle Geräteleistung
+- Heute: Tagesverbrauch seit Reset
+- Gesamtverbrauch: Gesamtverbrauch je Gerät
+- Letzter Gesamt-Reset: Zeitpunkt, Erläuterung und Link zu Einstellungen
 
-1. Den Inhalt des ZIP unter Beibehaltung der Ordnerstruktur auf GitHub
-   in den Branch main übernehmen.
-2. Per LAN oder Raspberry Pi Connect über LAN ausführen. Beim Neustart
-   werden Growstar und das Spider-Farmer-WLAN kurz unterbrochen.
+Die ersten drei Kacheln beziehen sich auf die Gesamtanlage. Ein eventuell
+gesetzter Gerätefilter wird daher beim Klick auf diese Kacheln zurückgesetzt.
+Die historische Zeitraum-Auswahl bleibt unangetastet. Die Live-Aktualisierung
+läuft weiter. Beim Scrollen wird die Einstellung für reduzierte Bewegungen
+berücksichtigt. Keine Reset- oder Messdaten werden verändert.
 
-cd ~/growstar &&
-git switch main &&
-git pull --ff-only origin main &&
-test -f core/releases/r_3_18_18_sf_boot_recovery_1.py &&
-sudo bash install/install_spiderfarmer_network.sh &&
-sudo systemctl restart growstar-spiderfarmer-network.service growstar-spiderfarmer.service growstar.service &&
-systemctl is-active growstar-spiderfarmer-network.service growstar-spiderfarmer.service growstar.service
+## Kamera
 
-3. Alle drei Dienste sollten „active“ melden. In der Geräteübersicht prüfen,
-   ob die Zeitstempel von D734 und C5B8 fortlaufen. In Zelt 2 müssen wieder
-   Luftfeuchte und VPD erscheinen. Die bisherige Freigabeprüfung für LIVE gilt.
+Die ausgewählte Station wird bereits bei der serverseitigen Darstellung
+berücksichtigt. Beim Wechsel der Station werden die Verbindungen neu geladen;
+das geöffnete Verbindungsmodul bleibt über den URL-Anker erhalten.
+Kameras anderer Stationen werden nicht als Formulare gerendert.
+Ohne Kamera wird das Formular zum Hinzufügen angezeigt; die Station ist
+fest vorgegeben. Speichern, Test und Pause bleiben bei der Kamera/Station.
+Wurde eine Kamera in der Zwischenzeit einer anderen Station zugeordnet,
+wird eine Aktion aus dem alten Formular abgewiesen.
 
-Der Netzwerkinstaller übernimmt die vorhandene Konfiguration und installiert
-den Helper und die systemd-Unit außerhalb des Repositorys. Er verknüpft eine
-bereits aktivierte Bridge mit dem Netzwerkdienst. Die Bridge nutzt ihre
-vorhandenen Zertifikate. An den Picos ist kein Eingriff erforderlich.
+Das zentrale Kamera-Menü zeigt weiterhin alle Kameras und ermöglicht die
+Stationszuordnung. Die Links zur Verbindungsbearbeitung und Wiederherstellung
+öffnen die jeweils passende Station. Die vorhandenen Rollenrechte gelten
+weiterhin. Keine Kamera, kein Kennwort und keine Bildaufnahme werden
+durch das Update gelöscht oder neu eingerichtet. Keine Änderungen an
+RTSP-Zugriff, Pico-Firmware, Energie-Erfassung oder Datenbank.
 
-Bei einem weiteren Ausfall vor einem manuellen Neustart prüfen
+## Übernahme
 
-systemctl show growstar-spiderfarmer-network.service -p ActiveState -p Result -p NRestarts -p Wants
-sudo nft list chain ip growstar_sf_nat prerouting
-sudo journalctl -b -u growstar-spiderfarmer-network.service -u growstar-spiderfarmer.service -n 40 --no-pager
+ZIP unter Beibehaltung seiner Ordnerstruktur in den Growstar-Projektstamm
+auf GitHub main übernehmen. Anschließend auf dem Raspberry Pi über LAN
+oder Raspberry Pi Connect:
+
+    cd ~/growstar &&
+    git switch main &&
+    git pull --ff-only origin main &&
+    test -f core/releases/r_3_18_22_energy_camera.py &&
+    sudo systemctl restart growstar.service &&
+    systemctl is-active growstar.service
+
+Der Neustart unterbricht Growstar kurz. Bitte Zeitpunkt passend zur
+laufenden Regelung wählen. Browser danach einmal neu laden.
+
+## Prüfung
+
+Lokal: Python-Kompilierung, Jinja-Parser, isolierter Flask-Regressionstest
+für Stationen/POST-Kontext, Chromium mit simulierten API-Antworten bei
+390 und 1280 Pixel Breite. Die vollständige Growstar-Installation und
+physische Kameras wurden nicht ausgeführt bzw. getestet.
+
+Auf dem Pi optional mit der Python-Umgebung von Growstar:
+    python3 tests/regression/check_energy_camera_navigation.py
+    python3 tests/regression/check_hardware_module_navigation.py
+    python3 tests/regression/check_growcam_auth.py
+    python3 tests/regression/check_growcam_multi_camera.py
+    python3 tests/regression/check_energy_periods.py

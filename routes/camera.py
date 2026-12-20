@@ -246,7 +246,7 @@ def register(app):
             flash("GrowCam wurde hinzugefügt und aktiviert.", "success")
         except Exception as exc:
             flash(str(exc), "error")
-        return redirect(url_for("grow_control_connections", _anchor="growcam-connection"))
+        return redirect(url_for("grow_control_connections", tent=tent_id, _anchor="growcam-connection"))
 
     @app.post("/devices/growcam/konfiguration")
     @app.post("/grow-control/connections/growcam/konfiguration")
@@ -254,13 +254,18 @@ def register(app):
     def growcam_hardware_configure():
         current = selected_camera()
         camera_id = current["camera_id"]
+        station_scope = str(request.form.get("connection_tent_id") or "").strip()
+        redirect_tent = current.get("tent_id")
         try:
+            if station_scope and (station_scope != current.get("tent_id") or
+                                  request.form.get("tent_id") != station_scope):
+                raise ValueError("Die Kamera gehört nicht zur ausgewählten Station. Bitte Verbindungen erneut öffnen.")
             action = request.form.get("action", "save")
             if action == "pause":
                 pause_for_setup(camera_id)
                 _audit("hardware.growcam_paused", camera_id=camera_id)
                 flash(f"{current['name']} · Neue Kamerazugriffe sind pausiert.", "success")
-                return redirect(url_for("grow_control_connections", _anchor="growcam-connection"))
+                return redirect(url_for("grow_control_connections", tent=redirect_tent, _anchor="growcam-connection"))
             if current.get("auth_paused") and action != "test":
                 raise ValueError("Für diese Kamera bitte den Einzeltest verwenden.")
             tent_id = str(request.form.get("tent_id") or current.get("tent_id") or "").strip()
@@ -292,6 +297,7 @@ def register(app):
             else:
                 config = save_config(settings, camera_id=camera_id, **credentials)
                 flash("GrowCam-Verbindung wurde gespeichert.", "success")
+            redirect_tent = config.get("tent_id")
             _audit(
                 "hardware.growcam_connection_configured",
                 {
@@ -303,7 +309,7 @@ def register(app):
             )
         except Exception as exc:
             flash(str(exc), "error")
-        return redirect(url_for("grow_control_connections", _anchor="growcam-connection"))
+        return redirect(url_for("grow_control_connections", tent=redirect_tent, _anchor="growcam-connection"))
 
     @app.post("/pflanzenmanagement/kamera/aufnahme")
     @permission_required("plants.edit")

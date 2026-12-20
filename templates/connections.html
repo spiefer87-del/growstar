@@ -27,15 +27,18 @@
     <div class="connection-accordion" id="connection-accordion">
     <section class="connection-module" id="growcam-connection" data-connection-module="camera">
         <button class="connection-toggle" type="button" aria-expanded="false" aria-controls="camera-connection-panel">
-            <span class="connection-toggle-copy"><span class="connection-toggle-icon">📷</span><span><span class="connection-toggle-title">Kamera-Verbindungen</span><span class="connection-toggle-description">IP, RTSP-Zugang und Stationszuordnung verwalten.</span></span></span>
+            <span class="connection-toggle-copy"><span class="connection-toggle-icon">📷</span><span><span class="connection-toggle-title">Kamera-Verbindungen</span><span class="connection-toggle-description">IP und RTSP-Zugang der ausgewählten Station verwalten.</span></span></span>
             <span class="connection-toggle-side"><span class="section-badge">RTSP</span><span class="connection-chevron" aria-hidden="true">⌄</span></span>
         </button>
         <div class="connection-panel" id="camera-connection-panel" hidden>
         <div class="camera-grid">
-        {% if has_permission('hardware.configure') %}
+        {% if not cameras %}
+        <div class="camera-help">Dieser Station ist noch keine Kamera zugeordnet.</div>
+        {% endif %}
+        {% if has_permission('hardware.configure') and connection_tent_id and not cameras %}
         <article class="card"><div class="card-head"><h3>➕ Kamera hinzufügen</h3><span class="status none">NEU</span></div>
             <form class="camera-form" method="post" action="{{ url_for('growcam_hardware_add') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="camera-fields"><label class="camera-field"><span>Kamera-IP</span><input name="host" inputmode="decimal" placeholder="192.168.178.123" required></label><label class="camera-field"><span>Station</span><select name="tent_id" required><option value="">Station auswählen</option>{% for tent in tents %}<option value="{{ tent.id }}">{{ tent.name }} · {{ tent.id }}</option>{% endfor %}</select></label><label class="camera-field wide"><span>Anzeigename (optional)</span><input name="name" maxlength="80" placeholder="z. B. GrowCam Zelt 2"></label></div>
+                <div class="camera-fields"><label class="camera-field"><span>Kamera-IP</span><input name="host" inputmode="decimal" placeholder="192.168.178.123" required></label><label class="camera-field"><span>Station</span><input type="hidden" name="tent_id" value="{{ connection_tent_id }}"><input value="{{ (tents|selectattr('id', 'equalto', connection_tent_id)|map(attribute='name')|first) or connection_tent_id }}" readonly></label><label class="camera-field wide"><span>Anzeigename (optional)</span><input name="name" maxlength="80" placeholder="z. B. GrowCam Zelt 2"></label></div>
                 <div class="camera-fields">
                     <label class="camera-field"><span>RTSP-Benutzer</span><input name="username" value="admin" maxlength="80" autocomplete="off"></label>
                     <label class="camera-field"><span>Lokales RTSP-Kennwort</span><input name="rtsp_password" type="password" maxlength="256" placeholder="Optional" autocomplete="new-password"></label>
@@ -46,8 +49,8 @@
         {% endif %}
         {% for camera in cameras %}
         <article class="card"><div class="card-head"><h3>📷 {{ camera.name }}</h3><span class="status {{ 'ok' if camera.enabled else 'none' }}">{{ camera.camera_id }}</span></div>
-            <form class="camera-form" method="post" action="{{ url_for('growcam_hardware_configure') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
-                <div class="camera-fields"><label class="camera-field"><span>Anzeigename</span><input name="name" value="{{ camera.name }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Kamera-IP</span><input name="host" value="{{ camera.host }}" inputmode="decimal" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Station</span><select name="tent_id" required {{ 'disabled' if not has_permission('hardware.configure') else '' }}>{% for tent in tents %}<option value="{{ tent.id }}" {{ 'selected' if tent.id == camera.tent_id else '' }}>{{ tent.name }} · {{ tent.id }}</option>{% endfor %}</select></label><label class="camera-field"><span>RTSP-Port</span><input type="number" name="port" value="{{ camera.port }}" min="1" max="65535" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Benutzer</span><input name="username" value="{{ camera.username }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>RTSP-Pfad</span><input name="path" value="{{ camera.path }}" maxlength="160" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label></div>
+            <form class="camera-form" method="post" action="{{ url_for('growcam_hardware_configure') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}"><input type="hidden" name="connection_tent_id" value="{{ connection_tent_id }}">
+                <div class="camera-fields"><label class="camera-field"><span>Anzeigename</span><input name="name" value="{{ camera.name }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Kamera-IP</span><input name="host" value="{{ camera.host }}" inputmode="decimal" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Station</span><input type="hidden" name="tent_id" value="{{ connection_tent_id }}"><input value="{{ (tents|selectattr('id', 'equalto', connection_tent_id)|map(attribute='name')|first) or connection_tent_id }}" readonly></label><label class="camera-field"><span>RTSP-Port</span><input type="number" name="port" value="{{ camera.port }}" min="1" max="65535" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Benutzer</span><input name="username" value="{{ camera.username }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>RTSP-Pfad</span><input name="path" value="{{ camera.path }}" maxlength="160" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label></div>
                 {% if camera.auth_paused %}
                 <div class="flash error" role="status">
                     {% if camera.pause_reason == "maintenance" %}
@@ -169,8 +172,7 @@
     let gateways = [];
     let capabilitySnapshot = null;
 
-    const q = new URLSearchParams(location.search);
-    const preferred = q.get("tent");
+    const preferred = {{ connection_tent_id|tojson }};
     const hwUrl = id => `/api/tents/${encodeURIComponent(id)}/hardware`;
     const routingUrl = id => `/api/tents/${encodeURIComponent(id)}/capability-routing`;
 
@@ -581,8 +583,8 @@
         const data = await res.json();
         const tents = data.tents || [];
         select.innerHTML = tents.map(t => `<option value="${t.id}">${t.name || t.id}${t.control_enabled ? ' · LIVE' : t.shadow_enabled ? ' · SHADOW' : ''}</option>`).join("");
-        const wanted = tents.some(t=>t.id===preferred) ? preferred : data.default_tent_id;
-        select.value = wanted || tents[0]?.id || "";
+        const wanted = tents.some(t=>t.id===preferred) ? preferred : "";
+        select.value = wanted;
         if(select.value) loadStation(select.value);
     }
 
@@ -635,7 +637,12 @@
         }
     });
 
-    select.addEventListener("change",()=>loadStation(select.value));
+    select.addEventListener("change",()=>{
+        const url = new URL(location.href);
+        url.searchParams.set("tent", select.value);
+        // Load settings and camera forms for the same station atomically.
+        location.assign(url);
+    });
 
     saveButton?.addEventListener("click", async () => {
         if(!current || !CAN_CONFIGURE) return;

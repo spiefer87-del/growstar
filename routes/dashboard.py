@@ -1,4 +1,4 @@
-from flask import abort, jsonify, redirect, render_template, url_for
+from flask import abort, jsonify, redirect, render_template, request, url_for
 
 from core.devices import get_device_default_label, get_device_icon, get_device_label
 from core.runtime import get_runtime
@@ -115,10 +115,17 @@ def register(app):
 
     @app.route("/grow-control/connections")
     def grow_control_connections():
+        tents = tent_manager.list_tents()
+        station_ids = {tent["id"] for tent in tents}
+        station_id = request.args.get("tent") or tent_manager.default_tent_id()
+        if station_id not in station_ids:
+            station_id = next(iter(tents), {}).get("id", "")
         return render_template(
             "connections.html",
-            cameras=growcam_public_configs(),
-            tents=tent_manager.list_tents(),
+            cameras=[camera for camera in growcam_public_configs()
+                     if station_id and camera.get("tent_id") == station_id],
+            tents=tents,
+            connection_tent_id=station_id,
         )
 
     @app.route("/grow-control/watchdog")

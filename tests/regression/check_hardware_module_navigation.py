@@ -66,8 +66,8 @@ def main():
     )
     require(
         "growcam_hardware_configure" in connections
-        and "cameras=growcam_public_configs()" in routes
-        and "tents=tent_manager.list_tents()" in routes
+        and 'camera.get("tent_id") == station_id' in routes
+        and "tents=tents" in routes
         and "Kamera-IP" not in devices
         and "Kamera-IP" in connections
         and "RTSP-Port" in connections

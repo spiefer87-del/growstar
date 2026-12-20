@@ -24,7 +24,7 @@
 {% include "media/_nav.html" %}
 {% if has_permission('hardware.configure') %}
     <p id="growcam-recovery" class="pm-help" {{ 'hidden' if not camera.auth_paused else '' }}>
-        <a href="{{ url_for('grow_control_connections', _anchor='growcam-connection') }}">Verbindung unter Kamera-Verbindungen wiederherstellen</a>
+        <a href="{{ url_for('grow_control_connections', tent=camera.tent_id, _anchor='growcam-connection') }}">Verbindung unter Kamera-Verbindungen wiederherstellen</a>
     </p>
 {% endif %}
 
@@ -88,7 +88,7 @@
     </article>
 
     <article class="pm-card pm-span-12">
-        <div class="pm-card-head"><div><h2>Kamera und Livebild</h2><div class="pm-help">Netzwerkverbindung: {{ camera.host }}:{{ camera.port }}{{ camera.path }}</div></div><a class="pm-button" href="{{ url_for('grow_control_connections', _anchor='growcam-connection') }}">🔗 Verbindung bearbeiten</a></div>
+        <div class="pm-card-head"><div><h2>Kamera und Livebild</h2><div class="pm-help">Netzwerkverbindung: {{ camera.host }}:{{ camera.port }}{{ camera.path }}</div></div><a class="pm-button" href="{{ url_for('grow_control_connections', tent=camera.tent_id, _anchor='growcam-connection') }}">🔗 Verbindung bearbeiten</a></div>
         <div class="pm-card-body">
             <form class="pm-form" method="post" action="{{ url_for('growcam_configure') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

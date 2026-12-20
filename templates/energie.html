@@ -24,6 +24,11 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
 .energy-wrap{--energy-card:var(--app-settings-panel-color,#1e293b);--energy-card2:var(--app-settings-input-color,var(--app-settings-panel-color,#111c31));--energy-text:var(--app-system-text-color,var(--app-settings-panel-ink,#e5e7eb));--energy-muted:color-mix(in srgb,var(--energy-text) 76%,transparent);color:var(--energy-text)}
 .energy-wrap .summary{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}
 .energy-wrap .summary-card:last-child{grid-column:auto}
+.summary-card[data-energy-target]{appearance:none;display:block;width:100%;font:inherit;text-align:left;color:inherit;cursor:pointer;position:relative;padding-right:24px}
+.summary-card[data-energy-target]::after{content:"↗";position:absolute;right:9px;top:10px;color:var(--energy-muted);font-size:.85rem}
+.summary-card[data-energy-target]:hover,.summary-card[data-energy-target]:focus-visible{border-color:var(--energy-accent)}
+.summary-card[data-energy-target]:focus-visible,[data-energy-detail]:focus-visible{outline:2px solid var(--energy-accent);outline-offset:3px}
+[data-energy-detail]{scroll-margin-top:90px}
 .summary-card strong{font-size:clamp(1rem,4.1vw,1.24rem);overflow-wrap:anywhere}
 .period-box,.energy-fold{border-radius:16px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:var(--energy-card);margin:14px 0;padding:16px;min-width:0}
 .period-head,#periodNav,.period-metrics,.period-tabs{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -54,7 +59,7 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
 .energy-fold>summary{font-size:1rem;font-weight:750;line-height:1.5}
 .energy-fold .section-title{margin:12px 0}
 .energy-fold .section-title h2{display:none}
-@media(max-width:800px){.energy-wrap .summary{grid-template-columns:1fr 1fr;gap:9px}.energy-wrap .summary-card{padding:13px}}
+@media(max-width:800px){.energy-wrap .summary{grid-template-columns:1fr 1fr;gap:9px}.energy-wrap .summary-card{padding:13px}.energy-wrap .summary-card[data-energy-target]{padding-right:24px}}
 @media(max-width:540px){
 .period-box,.energy-fold{padding:12px}
 #periodCustom{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -90,10 +95,10 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
     <div id="errorBox"></div>
 
     <div class="summary" id="summary">
-        <div class="summary-card"><span>Aktuelle Leistung</span><strong>-- W</strong></div>
-        <div class="summary-card"><span>Heute</span><strong>-- kWh</strong></div>
-        <div class="summary-card"><span>Gesamtverbrauch</span><strong>-- kWh</strong></div>
-        <div class="summary-card"><span>Letzter Gesamt-Reset</span><strong>–</strong></div>
+        <button type="button" class="summary-card" data-energy-target="energy-current" aria-controls="energy-current"><span>Aktuelle Leistung</span><strong>-- W</strong></button>
+        <button type="button" class="summary-card" data-energy-target="energy-today" aria-controls="energy-today"><span>Heute</span><strong>-- kWh</strong></button>
+        <button type="button" class="summary-card" data-energy-target="energy-total" aria-controls="energy-total"><span>Gesamtverbrauch</span><strong>-- kWh</strong></button>
+        <button type="button" class="summary-card" data-energy-target="energy-reset" aria-controls="energy-reset"><span>Letzter Gesamt-Reset</span><strong>–</strong></button>
     </div>
 
     <section class="period-box" aria-labelledby="periodHeading">
@@ -174,7 +179,7 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
     </label>
 
     <div class="eval-grid">
-        <article class="eval-card">
+        <article class="eval-card" id="energy-current" data-energy-detail tabindex="-1">
             <h3>🔌 Aktuelle Geräteleistung</h3>
             <p>Momentane Leistungsaufnahme aller erreichbaren Messpunkte.</p>
             <div id="deviceNowBars" class="eval-empty">Lade Auswertung…</div>
@@ -186,13 +191,18 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
             <div id="devicePeakBars" class="eval-empty">Lade Auswertung…</div>
         </article>
 
-        <article class="eval-card full">
+        <article class="eval-card full" id="energy-today" data-energy-detail tabindex="-1">
             <h3>🔋 Tagesverbrauch seit Reset</h3>
             <p>Gesamter Verbrauch seit dem automatischen oder manuellen Tagesreset je Gerät.</p>
             <div id="deviceTodayBars" class="eval-empty">Lade Auswertung…</div>
         </article>
     </div>
 
+    <article class="eval-card" id="energy-total" data-energy-detail tabindex="-1" style="margin-top:14px">
+        <h3>⚡ Gesamtverbrauch je Gerät</h3>
+        <p>Aktueller Gesamtzähler je Messpunkt, unter Berücksichtigung der gespeicherten Resets.</p>
+        <div id="deviceTotalBars" class="eval-empty">Lade Auswertung…</div>
+    </article>
     <div class="eval-note">
         Tagesmaxima entsprechen dem höchsten Wert, den Growstars 30-Sekunden-Energiepoll tatsächlich gesehen hat.
         Sehr kurze elektrische Einschaltspitzen zwischen zwei Polls werden nicht als eigener Messpunkt erfasst.
@@ -213,6 +223,12 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
         <h2>Grow-Stationen</h2>
         <p>Jede Station besitzt eigene Tages- und Gesamt-Offsets. Der Shelly-Poll bleibt zentral und läuft unabhängig von dieser Seite.</p>
     </div>
+    <article class="eval-card" id="energy-reset" data-energy-detail tabindex="-1" style="margin-bottom:14px">
+        <h3>Letzter Gesamt-Reset</h3>
+        <p id="resetDetail">–</p>
+        <p>Teilresets von Stationen und Geräten ändern diesen Zeitpunkt nicht. Die historischen Tageswerte bleiben erhalten.</p>
+        <a class="energy-link" href="/energie/settings">Energie-Einstellungen</a>
+    </article>
     <div class="station-list" id="stations"><div class="empty">Lade Energie-Daten…</div></div>
     </details>
 </div>
@@ -288,11 +304,17 @@ function controllerReset(s){
 }
 function renderSummary(data){
     const t = data.totals || {};
-    document.getElementById('summary').innerHTML = `
-        <div class="summary-card"><span>Aktuelle Leistung</span><strong>${num(t.power,1)} W</strong><small>${Number(t.available_devices||0)} von ${Number(t.configured_devices||0)} Messpunkten</small></div>
-        <div class="summary-card"><span>Heute</span><strong>${num(t.today,3)} kWh</strong><small>${num(t.cost_today,2)} € · seit ${minutesToClock(data.settings?.day_reset_min)} Uhr</small></div>
-        <div class="summary-card"><span>Gesamtverbrauch</span><strong>${num(t.total,3)} kWh</strong><small>${num(t.cost_total,2)} € zum aktuellen Preis</small></div>
-        <div class="summary-card"><span>Letzter Gesamt-Reset</span><strong style="font-size:1rem">${controllerReset(data.settings||{})}</strong><small>Gesamtanlage</small></div>`;
+    const html = `
+        <button type="button" class="summary-card" data-energy-target="energy-current" aria-controls="energy-current"><span>Aktuelle Leistung</span><strong>${num(t.power,1)} W</strong><small>${Number(t.available_devices||0)} von ${Number(t.configured_devices||0)} Messpunkten</small></button>
+        <button type="button" class="summary-card" data-energy-target="energy-today" aria-controls="energy-today"><span>Heute</span><strong>${num(t.today,3)} kWh</strong><small>${num(t.cost_today,2)} € · seit ${minutesToClock(data.settings?.day_reset_min)} Uhr</small></button>
+        <button type="button" class="summary-card" data-energy-target="energy-total" aria-controls="energy-total"><span>Gesamtverbrauch</span><strong>${num(t.total,3)} kWh</strong><small>${num(t.cost_total,2)} € zum aktuellen Preis</small></button>
+        <button type="button" class="summary-card" data-energy-target="energy-reset" aria-controls="energy-reset"><span>Letzter Gesamt-Reset</span><strong style="font-size:1rem">${controllerReset(data.settings||{})}</strong><small>Gesamtanlage</small></button>`;
+    const fragment = document.createElement('template');
+    fragment.innerHTML = html;
+    for(const next of fragment.content.querySelectorAll('[data-energy-target]')){
+        const card = document.querySelector('[data-energy-target="'+next.dataset.energyTarget+'"]');
+        card.innerHTML = next.innerHTML;
+    }
 }
 
 function consumerText(item, field, unit){
@@ -485,6 +507,7 @@ function renderEvaluations(data){
     const nowItems = [];
     const peakItems = [];
     const todayItems = [];
+    const totalItems = [];
 
     stations
         .filter(st => !filter || st.tent_id === filter)
@@ -504,6 +527,10 @@ function renderEvaluations(data){
                     });
                 }
 
+                if(Number(item.total) > 0){
+                    totalItems.push({name: label, value: Number(item.total)});
+                }
+
                 if(Number(item.today) > 0){
                     todayItems.push({
                         name: label,
@@ -516,6 +543,7 @@ function renderEvaluations(data){
     barChart('deviceNowBars', nowItems, {unit:'W', digits:1});
     barChart('devicePeakBars', peakItems, {unit:'W', digits:1});
     barChart('deviceTodayBars', todayItems, {unit:'kWh', digits:3});
+    barChart('deviceTotalBars', totalItems, {unit:'kWh', digits:3});
 }
 
 document.getElementById('stationFilter')?.addEventListener('change', () => {
@@ -640,6 +668,7 @@ async function refreshEnergy(){
         document.getElementById('resetBadge').textContent = `Tagesbeginn ${minutesToClock(data.settings?.day_reset_min)}`;
         await refreshStationDeviceLabels(data.stations || []);
         renderSummary(data);
+        document.getElementById("resetDetail").textContent = controllerReset(data.settings || {});
         syncPeriod(data);
         renderStatistics(data);
         fillStationFilter(data);
@@ -649,6 +678,28 @@ async function refreshEnergy(){
         document.getElementById('errorBox').innerHTML=`<div class="error-box">Energie konnte nicht geladen werden: ${esc(err.message)}</div>`;
     }
 }
+
+document.getElementById('summary').addEventListener('click', event => {
+    const button = event.target.closest('[data-energy-target]');
+    if(!button) return;
+    const target = document.getElementById(button.dataset.energyTarget);
+    if(!target) return;
+    for(let parent = target.parentElement; parent; parent = parent.parentElement){
+        if(parent.tagName === 'DETAILS') parent.open = true;
+    }
+    // Summary cards always refer to the entire controller.
+    if(target.id !== 'energy-reset'){
+        const filter = document.getElementById('stationFilter');
+        if(filter.value){
+            filter.value = '';
+            if(latestOverview) renderEvaluations(latestOverview);
+        }
+    }
+    requestAnimationFrame(() => {
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+    });
+});
 
 refreshEnergy();
 setInterval(refreshEnergy,5000);
