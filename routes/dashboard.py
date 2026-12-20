@@ -4,8 +4,7 @@ from core.devices import get_device_default_label, get_device_icon, get_device_l
 from core.runtime import get_runtime
 from core.tents import manager as tent_manager, validate_tent_id
 from services.growcam import (
-    camera_for_tent as growcam_for_tent,
-    list_public_configs as growcam_public_configs,
+    cameras_for_tent as growcams_for_tent,
 )
 from services.spiderfarmer import list_controllers as list_spiderfarmer_controllers
 
@@ -37,16 +36,16 @@ def _tent_page_context(tent_id):
     if tent is None:
         abort(404)
 
-    camera = growcam_for_tent(tent_id)
-    camera_available = bool(camera)
+    station_cameras = growcams_for_tent(tent_id)
 
     return {
         "tent_id": tent_id,
         "tent_name": tent.get("name") or tent_id,
         "default_tent_id": tent_manager.default_tent_id(),
-        "station_camera_available": camera_available,
-        "station_camera_name": camera.get("name") if camera_available else None,
-        "station_camera_id": camera.get("camera_id") if camera_available else None,
+        "station_cameras": station_cameras,
+        "station_camera_available": bool(station_cameras),
+        "station_camera_id": station_cameras[0]["camera_id"] if station_cameras else None,
+        "station_camera_name": station_cameras[0]["name"] if station_cameras else None,
     }
 
 
@@ -122,8 +121,7 @@ def register(app):
             station_id = next(iter(tents), {}).get("id", "")
         return render_template(
             "connections.html",
-            cameras=[camera for camera in growcam_public_configs()
-                     if station_id and camera.get("tent_id") == station_id],
+            cameras=growcams_for_tent(station_id, enabled_only=False) if station_id else [],
             tents=tents,
             connection_tent_id=station_id,
         )

@@ -1,67 +1,54 @@
-# Growstar 3.18.22
+Growstar 3.18.23 – Mehrere Kameras pro Station
+Basis ist Growstar 3.18.22, GitHub main bf833a00f279531cf53e1f5308b54f716e2d0204.
 
-Basis: GitHub main e53ca3176bbda52080d67c7f6ad7bde049a64a43 (3.18.21).
-Dieses Update betrifft ausschließlich Growstar, nicht FactoryOS.
+Installation
+1. Die Dateien aus dem ZIP mit ihrer Ordnerstruktur in den Projektstamm
+   von spiefer87-del/growstar übernehmen und auf main speichern.
+2. Auf dem Raspberry Pi im üblichen Growstar-Verzeichnis ausführen.
 
-## Energie
+cd ~/growstar &&
+git switch main &&
+git pull --ff-only origin main &&
+test -f core/releases/r_3_18_23_station_cameras.py &&
+sudo systemctl restart growstar.service &&
+systemctl is-active growstar.service
 
-Alle vier Kacheln sind anklickbar. Sie öffnen die zugehörige Detailgruppe
-und springen zur Detailkarte:
-- Aktuelle Leistung: Aktuelle Geräteleistung
-- Heute: Tagesverbrauch seit Reset
-- Gesamtverbrauch: Gesamtverbrauch je Gerät
-- Letzter Gesamt-Reset: Zeitpunkt, Erläuterung und Link zu Einstellungen
+3. Der Dienst sollte „active“ melden. Der Neustart unterbricht Growstar
+   kurz. Die Seite anschließend neu laden und die Stationsauswahl prüfen.
 
-Die ersten drei Kacheln beziehen sich auf die Gesamtanlage. Ein eventuell
-gesetzter Gerätefilter wird daher beim Klick auf diese Kacheln zurückgesetzt.
-Die historische Zeitraum-Auswahl bleibt unangetastet. Die Live-Aktualisierung
-läuft weiter. Beim Scrollen wird die Einstellung für reduzierte Bewegungen
-berücksichtigt. Keine Reset- oder Messdaten werden verändert.
+Bedienung
+Unter Einstellungen → Verbindungen die Station auswählen und den Bereich
+Kamera-Verbindungen öffnen. „Kamera hinzufügen“ bleibt für Benutzer mit
+hardware.configure verfügbar. Bei einer leeren Station steht das Formular
+direkt offen. Nach dem Anlegen einer Station die Seite neu öffnen oder
+aktualisieren. Die Stationsliste stammt direkt aus der Stationsverwaltung.
 
-## Kamera
+Für die erste Kamera beispielsweise „Draufsicht“, für die zweite
+„Seitenansicht“ eingeben. Die Stationszuordnung ist im Formular
+fest vorgegeben. RTSP-Port 554 und Pfad /live/ch00_0 lassen sich anpassen.
+Ein weiterer Eintrag mit identischer Station, IP, Port, Pfad und
+Benutzername wird beim Hinzufügen abgewiesen. Für unterschiedliche
+Videokanäle am selben Gerät lassen sich verschiedene Pfade angeben.
 
-Die ausgewählte Station wird bereits bei der serverseitigen Darstellung
-berücksichtigt. Beim Wechsel der Station werden die Verbindungen neu geladen;
-das geöffnete Verbindungsmodul bleibt über den URL-Anker erhalten.
-Kameras anderer Stationen werden nicht als Formulare gerendert.
-Ohne Kamera wird das Formular zum Hinzufügen angezeigt; die Station ist
-fest vorgegeben. Speichern, Test und Pause bleiben bei der Kamera/Station.
-Wurde eine Kamera in der Zwischenzeit einer anderen Station zugeordnet,
-wird eine Aktion aus dem alten Formular abgewiesen.
+Unter Kamera sind alle Kameras erreichbar. Dort lässt sich auch die
+Station wechseln. „Verbindung bearbeiten“ führt direkt zur richtigen
+Kamerakarte. Bei mehreren Kameras können die Karten einzeln aufgeklappt
+werden. Die ID hilft auch bei gleichen Anzeigenamen.
 
-Das zentrale Kamera-Menü zeigt weiterhin alle Kameras und ermöglicht die
-Stationszuordnung. Die Links zur Verbindungsbearbeitung und Wiederherstellung
-öffnen die jeweils passende Station. Die vorhandenen Rollenrechte gelten
-weiterhin. Keine Kamera, kein Kennwort und keine Bildaufnahme werden
-durch das Update gelöscht oder neu eingerichtet. Keine Änderungen an
-RTSP-Zugriff, Pico-Firmware, Energie-Erfassung oder Datenbank.
+In der Stationsansicht öffnet LIVE bei einer aktivierten Kamera mit
+hinterlegter IP direkt den Viewer. Bei mehreren erscheint eine Auswahl.
+Pausierte Verbindungen sind gekennzeichnet. Bei deaktivierten Kameras
+bleibt die Konfiguration unter Verbindungen erreichbar.
 
-## Übernahme
+Die Anzahl der Kameras pro Station ist im Programm nicht fest begrenzt.
+Die tatsächliche Leistung hängt unter anderem von Raspberry Pi, Netzwerk,
+Auflösung und Aufnahmeintervallen ab. Bestehende Kamera-IDs, Kennwörter
+und Aufnahmen bleiben erhalten. Keine Änderung der Pico-Firmware oder
+Datenbankstruktur erforderlich.
 
-ZIP unter Beibehaltung seiner Ordnerstruktur in den Growstar-Projektstamm
-auf GitHub main übernehmen. Anschließend auf dem Raspberry Pi über LAN
-oder Raspberry Pi Connect:
-
-    cd ~/growstar &&
-    git switch main &&
-    git pull --ff-only origin main &&
-    test -f core/releases/r_3_18_22_energy_camera.py &&
-    sudo systemctl restart growstar.service &&
-    systemctl is-active growstar.service
-
-Der Neustart unterbricht Growstar kurz. Bitte Zeitpunkt passend zur
-laufenden Regelung wählen. Browser danach einmal neu laden.
-
-## Prüfung
-
-Lokal: Python-Kompilierung, Jinja-Parser, isolierter Flask-Regressionstest
-für Stationen/POST-Kontext, Chromium mit simulierten API-Antworten bei
-390 und 1280 Pixel Breite. Die vollständige Growstar-Installation und
-physische Kameras wurden nicht ausgeführt bzw. getestet.
-
-Auf dem Pi optional mit der Python-Umgebung von Growstar:
-    python3 tests/regression/check_energy_camera_navigation.py
-    python3 tests/regression/check_hardware_module_navigation.py
-    python3 tests/regression/check_growcam_auth.py
-    python3 tests/regression/check_growcam_multi_camera.py
-    python3 tests/regression/check_energy_periods.py
+Geprüft mit sieben Regressionstests und einem isolierten Chromium-Test
+bei 360 und 1280 Pixel Breite. Die Testumgebung verwendete temporäre
+Stations- und Kameradaten, simulierte Bildquellen und Hardware-Antworten.
+Die Tests umfassten das Anlegen einer dritten Station mit freier Kennung,
+mehrere Kameras, eine Neuzuordnung und erneutes Laden der Konfiguration.
+Es erfolgte kein Lasttest mit echten Kameras am Raspberry Pi.

@@ -24,7 +24,7 @@
 {% include "media/_nav.html" %}
 {% if has_permission('hardware.configure') %}
     <p id="growcam-recovery" class="pm-help" {{ 'hidden' if not camera.auth_paused else '' }}>
-        <a href="{{ url_for('grow_control_connections', tent=camera.tent_id, _anchor='growcam-connection') }}">Verbindung unter Kamera-Verbindungen wiederherstellen</a>
+        <a href="{{ url_for('grow_control_connections', tent=camera.tent_id, camera=camera.camera_id, _anchor='growcam-connection') }}">Verbindung unter Kamera-Verbindungen wiederherstellen</a>
     </p>
 {% endif %}
 
@@ -33,8 +33,10 @@
 {% endwith %}
 
 <nav class="pm-photo-scope" aria-label="Kamera auswählen">
-{% for camera_item in cameras %}<a class="{{ 'active' if camera_item.camera_id == camera.camera_id else '' }}" href="{{ url_for('growcam_page', camera_id=camera_item.camera_id) }}">📷 {{ camera_item.name }} · {{ camera_item.tent_id }}</a>{% endfor %}
-<a href="{{ url_for('grow_control_connections', _anchor='growcam-connection') }}">＋ Kamera hinzufügen</a>
+{% for camera_item in cameras %}<a class="{{ 'active' if camera_item.camera_id == camera.camera_id else '' }}" href="{{ url_for('growcam_page', camera_id=camera_item.camera_id) }}">📷 {{ camera_item.name }} · {{ camera_item.tent_id }} · {{ camera_item.camera_id }}</a>{% endfor %}
+{% if has_permission('hardware.configure') %}
+<a href="{{ url_for('grow_control_connections', tent=camera.tent_id, camera='add', _anchor='growcam-connection') }}">＋ Kamera hinzufügen</a>
+{% endif %}
 </nav>
 
 <section class="pm-grid">
@@ -88,7 +90,7 @@
     </article>
 
     <article class="pm-card pm-span-12">
-        <div class="pm-card-head"><div><h2>Kamera und Livebild</h2><div class="pm-help">Netzwerkverbindung: {{ camera.host }}:{{ camera.port }}{{ camera.path }}</div></div><a class="pm-button" href="{{ url_for('grow_control_connections', tent=camera.tent_id, _anchor='growcam-connection') }}">🔗 Verbindung bearbeiten</a></div>
+        <div class="pm-card-head"><div><h2>Kamera und Livebild</h2><div class="pm-help">Netzwerkverbindung: {{ camera.host }}:{{ camera.port }}{{ camera.path }}</div></div><a class="pm-button" href="{{ url_for('grow_control_connections', tent=camera.tent_id, camera=camera.camera_id, _anchor='growcam-connection') }}">🔗 Verbindung bearbeiten</a></div>
         <div class="pm-card-body">
             <form class="pm-form" method="post" action="{{ url_for('growcam_configure') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -117,6 +119,11 @@
 {% block scripts %}
 <script>
 (() => {
+    function refreshedUrl(source, version){
+        const url = new URL(source, location.href);
+        url.searchParams.set('v', version);
+        return url.href;
+    }
     const imageUrl = {{ url_for('growcam_image', camera_id=camera.camera_id)|tojson }};
     const liveUrl = {{ url_for('growcam_live', camera_id=camera.camera_id)|tojson }};
     const statusUrl = {{ url_for('growcam_status_api', camera_id=camera.camera_id)|tojson }};
@@ -156,11 +163,11 @@
     }
     function selectLive() {
         liveMode = true; liveButton.classList.add("primary"); stillButton.classList.remove("primary");
-        imageElement().src = `${liveUrl}?v=${Date.now()}`;
+        imageElement().src = refreshedUrl(liveUrl, Date.now());
     }
     function selectStill() {
         liveMode = false; liveButton.classList.remove("primary"); stillButton.classList.add("primary");
-        imageElement().src = `${imageUrl}?v=${encodeURIComponent(imageVersion || Date.now())}`;
+        imageElement().src = refreshedUrl(imageUrl, imageVersion || Date.now());
     }
     function applyZoom() {
         const image = imageElement();
@@ -231,7 +238,7 @@
             recordingState.textContent = camera.recording ? "Aufnahme läuft" : camera.auth_paused ? "Pausiert" : "Bereit";
             if (wasRecording && !camera.recording) window.location.reload();
             wasRecording = Boolean(camera.recording);
-            if (!liveMode && camera.image_available && camera.image_version !== imageVersion) { imageVersion = camera.image_version; imageElement().src = `${imageUrl}?v=${encodeURIComponent(imageVersion)}`; }
+            if (!liveMode && camera.image_available && camera.image_version !== imageVersion) { imageVersion = camera.image_version; imageElement().src = refreshedUrl(imageUrl, imageVersion); }
         } catch (_) { /* Der nächste Intervallabruf versucht es erneut. */ }
     }
     window.setInterval(refresh, 5000);

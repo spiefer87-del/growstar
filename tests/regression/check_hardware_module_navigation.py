@@ -66,7 +66,7 @@ def main():
     )
     require(
         "growcam_hardware_configure" in connections
-        and 'camera.get("tent_id") == station_id' in routes
+        and 'growcams_for_tent(station_id, enabled_only=False)' in routes
         and "tents=tents" in routes
         and "Kamera-IP" not in devices
         and "Kamera-IP" in connections

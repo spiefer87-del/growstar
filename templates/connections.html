@@ -6,8 +6,21 @@
 <style>
 :root{--bg:#0f172a;--card:#1e293b;--text:#e5e7eb;--muted:#94a3b8;--green:#22c55e;--red:#ef4444;--purple:#a78bfa;--amber:#f59e0b;--blue:#38bdf8}
 *{box-sizing:border-box}body{margin:0;padding:22px;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,sans-serif}.wrap{max-width:1120px;margin:auto}.topbar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:18px}.head{display:flex;align-items:center;gap:12px}.back{display:inline-flex;width:42px;height:42px;align-items:center;justify-content:center;border:1px solid #334155;border-radius:11px;background:var(--card);color:var(--text);text-decoration:none}h1{margin:0;font-size:1.65rem}.sub{margin-top:4px;color:var(--muted);font-size:.85rem}.station-select{min-width:190px;padding:9px 34px 9px 10px;border:1px solid #334155;border-radius:10px;background:#020617;color:var(--text)}.banner{margin:0 0 18px;padding:12px 14px;border-radius:12px;border:1px solid rgba(148,163,184,.2);background:rgba(30,41,59,.6);color:var(--muted);font-size:.86rem;line-height:1.45}.banner.live{border-color:rgba(245,158,11,.3);background:rgba(120,53,15,.16);color:#fde68a}.banner.shadow{border-color:rgba(167,139,250,.3);background:rgba(76,29,149,.16);color:#ddd6fe}.section-title{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:24px 0 12px}.section-title h2{margin:0;font-size:1.05rem}.section-title p{margin:4px 0 0;color:var(--muted);font-size:.78rem;line-height:1.4}.section-badge{flex:0 0 auto;padding:5px 9px;border-radius:999px;font-size:.67rem;font-weight:800;background:rgba(56,189,248,.11);color:#7dd3fc;border:1px solid rgba(56,189,248,.22)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}.card{background:var(--card);border:1px solid rgba(148,163,184,.14);border-radius:16px;padding:18px}.card-head{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:14px}.card h2,.card h3{margin:0;font-size:.95rem}.status{padding:4px 8px;border-radius:999px;font-size:.69rem;font-weight:800}.ok{background:rgba(34,197,94,.14);color:#86efac}.none{background:rgba(148,163,184,.12);color:var(--muted)}.row{display:grid;grid-template-columns:75px 1fr;gap:9px;align-items:center;margin:9px 0}.row label{color:var(--muted);font-size:.82rem}.row input,.row select{width:100%;padding:8px 9px;border:1px solid #334155;border-radius:8px;background:#020617;color:var(--text);font:inherit}.row input:disabled,.row select:disabled{opacity:.45;cursor:not-allowed}.gateway-pick{margin:12px 0 4px;padding:11px;border:1px solid rgba(56,189,248,.16);border-radius:10px;background:rgba(14,116,144,.07)}.gateway-pick-title{margin-bottom:7px;color:#bae6fd;font-size:.75rem;font-weight:800}.gateway-pick-actions{display:grid;grid-template-columns:1fr auto;gap:8px}.gateway-pick select{width:100%;min-width:0;padding:8px 9px;border:1px solid #334155;border-radius:8px;background:#020617;color:var(--text);font:inherit}.gateway-copy{border:1px solid rgba(56,189,248,.28);border-radius:8px;padding:8px 10px;background:rgba(56,189,248,.12);color:#bae6fd;font-weight:800;cursor:pointer;white-space:nowrap}.gateway-copy:disabled,.gateway-pick select:disabled{opacity:.45;cursor:not-allowed}.gateway-hint{margin-top:7px;color:var(--muted);font-size:.7rem;line-height:1.4}.mode-note{margin-top:10px;padding:8px 10px;border-radius:9px;background:rgba(148,163,184,.08);color:var(--muted);font-size:.75rem;line-height:1.4}.mode-note.locked{background:rgba(245,158,11,.12);color:#fde68a}.actions{margin-top:18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}.save{border:0;border-radius:10px;padding:10px 14px;background:var(--green);color:#052e16;font-weight:800;cursor:pointer}.save.secondary{background:rgba(56,189,248,.16);color:#bae6fd;border:1px solid rgba(56,189,248,.30)}.save:disabled{opacity:.45;cursor:not-allowed}.feedback{font-size:.84rem;color:var(--muted)}.feedback.ok{color:#86efac}.feedback.err{color:#fca5a5}.card.conflict{border-color:rgba(239,68,68,.72);box-shadow:0 0 0 2px rgba(239,68,68,.12),0 10px 30px rgba(0,0,0,.22)}.legend{margin-top:14px;color:var(--muted);font-size:.78rem;line-height:1.5}.controller-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}.controller-card{background:linear-gradient(145deg,rgba(30,41,59,.98),rgba(15,23,42,.98));border:1px solid rgba(56,189,248,.15);border-radius:16px;padding:18px}.controller-card.conflict{border-color:rgba(239,68,68,.72);box-shadow:0 0 0 2px rgba(239,68,68,.12)}.controller-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;margin-bottom:12px}.controller-meta{color:var(--muted);font-size:.72rem;margin-top:4px}.cap-row{margin-top:11px}.cap-label{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px;color:#cbd5e1;font-size:.76rem;font-weight:750}.cap-label small{color:var(--muted);font-weight:500}.cap-select{width:100%;padding:9px;border:1px solid #334155;border-radius:9px;background:#020617;color:var(--text);font:inherit}.cap-select:disabled{opacity:.45;cursor:not-allowed}.target-offline{color:#fca5a5}.controller-note{margin-top:12px;padding:9px 10px;border-radius:9px;background:rgba(56,189,248,.07);color:var(--muted);font-size:.72rem;line-height:1.45}.controller-empty{padding:18px;border:1px dashed rgba(148,163,184,.22);border-radius:14px;color:var(--muted);font-size:.82rem}.controller-legend{margin-top:12px;color:var(--muted);font-size:.76rem;line-height:1.5}@media(max-width:650px){body{padding:13px}.topbar{align-items:flex-start;flex-direction:column}.station-select{width:100%}.section-title{align-items:flex-start;flex-direction:column}}
-.camera-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}.camera-form{display:grid;gap:12px}.camera-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.camera-field{display:grid;gap:5px;color:var(--muted);font-size:.78rem}.camera-field.wide{grid-column:1/-1}.camera-field input,.camera-field select{width:100%;padding:9px;border:1px solid #334155;border-radius:8px;background:#020617;color:var(--text);font:inherit}.camera-help{color:var(--muted);font-size:.72rem;line-height:1.45}.flash{margin:0 0 14px;padding:11px 13px;border-radius:11px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.25);color:#86efac}.flash.error{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.25);color:#fca5a5}@media(max-width:650px){.camera-fields{grid-template-columns:1fr}.camera-field.wide{grid-column:auto}}
+.camera-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}.camera-form{display:grid;gap:12px}.camera-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.camera-field{display:grid;gap:5px;color:var(--muted);font-size:.78rem}.camera-field.wide{grid-column:1/-1}.camera-field input,.camera-field select{width:100%;padding:9px;border:1px solid #334155;border-radius:8px;background:#020617;color:var(--text);font:inherit}.camera-help{color:var(--muted);font-size:.72rem;line-height:1.45}.flash{margin:0 0 14px;padding:11px 13px;border-radius:11px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.25);color:#86efac}.flash.error{background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.25);color:#fca5a5}@media(max-width:650px){.camera-fields{grid-template-columns:1fr}.camera-field.wide{grid-column:auto}}
 .connection-accordion{display:grid;gap:12px}.connection-module{border:1px solid rgba(148,163,184,.18);border-radius:16px;background:rgba(30,41,59,.52);overflow:hidden}.connection-module.open{border-color:rgba(56,189,248,.32);box-shadow:0 10px 28px rgba(0,0,0,.16)}.connection-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;border:0;background:transparent;color:var(--text);font:inherit;text-align:left;cursor:pointer}.connection-toggle-copy{display:flex;align-items:flex-start;gap:12px;min-width:0}.connection-toggle-icon{font-size:1.35rem;line-height:1}.connection-toggle-title{display:block;font-size:1rem;font-weight:850}.connection-toggle-description{display:block;margin-top:4px;color:var(--muted);font-size:.76rem;line-height:1.4}.connection-toggle-side{display:flex;align-items:center;gap:10px;flex:0 0 auto}.connection-chevron{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:rgba(148,163,184,.1);color:#cbd5e1;font-size:1rem;transition:transform .18s ease}.connection-toggle[aria-expanded="true"] .connection-chevron{transform:rotate(180deg);background:rgba(56,189,248,.14);color:#7dd3fc}.connection-panel{padding:0 18px 18px;border-top:1px solid rgba(148,163,184,.12)}.connection-panel[hidden]{display:none}.connection-panel>.camera-grid,.connection-panel>.grid,.connection-panel>.controller-grid{margin-top:16px}.connection-panel>.actions{position:sticky;bottom:8px;z-index:2;padding:10px;border:1px solid rgba(148,163,184,.16);border-radius:12px;background:rgba(15,23,42,.94);backdrop-filter:blur(8px)}@media(max-width:650px){.connection-toggle{padding:14px}.connection-toggle-description{font-size:.72rem}.connection-toggle-side .section-badge{display:none}.connection-panel{padding:0 12px 14px}}
+.camera-add{grid-column:1/-1}
+.camera-add>summary{cursor:pointer;font-weight:700;color:var(--green);padding:4px 0}
+.camera-add[open]>summary{margin-bottom:14px}
+.camera-grid .card{min-width:0;overflow-wrap:anywhere;scroll-margin-top:82px}
+.camera-grid .card-head{flex-wrap:wrap}
+.camera-grid{align-items:start}
+.camera-config>summary{cursor:pointer;line-height:1.55;font-weight:700;overflow-wrap:anywhere}
+.camera-config>summary .status{display:inline-flex;margin-left:6px;vertical-align:middle}
+.camera-config[open]>summary{margin-bottom:14px}
+#growcam-connection{scroll-margin-top:82px}
+.camera-grid .card-head h3{min-width:0}
+.camera-grid input{min-width:0}
+.camera-grid .camera-selected{border-color:var(--green)}
 </style>
 {% endblock %}
 
@@ -15,7 +28,11 @@
 <div class="wrap">
     <header class="topbar">
         <div class="head"><a class="back" href="{{ url_for('hardware_management_dashboard') }}">←</a><div><h1>🔗 Verbindungen</h1><div class="sub">Strom-Aktoren und zusätzliche Controller-Funktionen einer Grow-Station zuweisen</div></div></div>
-        <select id="station-select" class="station-select" aria-label="Grow-Station"></select>
+        <select id="station-select" class="station-select" aria-label="Grow-Station" autocomplete="off">
+            {% for tent in tents %}
+            <option value="{{ tent.id }}" {% if tent.id == connection_tent_id %}selected{% endif %}>{{ tent.name or tent.id }}{% if tent.control_enabled %} · LIVE{% elif tent.shadow_enabled %} · SHADOW{% endif %}</option>
+            {% endfor %}
+        </select>
     </header>
 
     <div id="banner" class="banner">Station wird geladen …</div>
@@ -32,23 +49,35 @@
         </button>
         <div class="connection-panel" id="camera-connection-panel" hidden>
         <div class="camera-grid">
-        {% if not cameras %}
+        {% set camera_target = request.args.get('camera', '') %}
+        {% if not connection_tent_id %}
+        <div class="camera-help">Keine Station verfügbar.</div>
+        {% elif not cameras %}
         <div class="camera-help">Dieser Station ist noch keine Kamera zugeordnet.</div>
         {% endif %}
-        {% if has_permission('hardware.configure') and connection_tent_id and not cameras %}
-        <article class="card"><div class="card-head"><h3>➕ Kamera hinzufügen</h3><span class="status none">NEU</span></div>
+        {% if has_permission('hardware.configure') and connection_tent_id %}
+        <details class="card camera-add" id="growcam-add" {% if not cameras or camera_target == 'add' %}open{% endif %}>
+            <summary>＋ Kamera hinzufügen</summary>
             <form class="camera-form" method="post" action="{{ url_for('growcam_hardware_add') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <div class="camera-fields"><label class="camera-field"><span>Kamera-IP</span><input name="host" inputmode="decimal" placeholder="192.168.178.123" required></label><label class="camera-field"><span>Station</span><input type="hidden" name="tent_id" value="{{ connection_tent_id }}"><input value="{{ (tents|selectattr('id', 'equalto', connection_tent_id)|map(attribute='name')|first) or connection_tent_id }}" readonly></label><label class="camera-field wide"><span>Anzeigename (optional)</span><input name="name" maxlength="80" placeholder="z. B. GrowCam Zelt 2"></label></div>
+                <div class="camera-fields"><label class="camera-field"><span>Kamera-IP</span><input name="host" inputmode="decimal" placeholder="192.168.178.123" required></label><label class="camera-field"><span>Station</span><input type="hidden" name="tent_id" value="{{ connection_tent_id }}"><input value="{{ (tents|selectattr('id', 'equalto', connection_tent_id)|map(attribute='name')|first) or connection_tent_id }}" readonly></label><label class="camera-field wide"><span>Anzeigename (optional)</span><input name="name" maxlength="80" placeholder="z. B. Draufsicht"></label></div>
                 <div class="camera-fields">
                     <label class="camera-field"><span>RTSP-Benutzer</span><input name="username" value="admin" maxlength="80" autocomplete="off"></label>
                     <label class="camera-field"><span>Lokales RTSP-Kennwort</span><input name="rtsp_password" type="password" maxlength="256" placeholder="Optional" autocomplete="new-password"></label>
                 </div>
-                <div class="camera-help">Port 554 und /live/ch00_0 werden vorbelegt. Verwende nur den lokalen Kamerazugang.</div><button class="save secondary" type="submit">Kamera hinzufügen</button>
+                <details class="camera-help"><summary>RTSP-Port und Pfad anpassen</summary>
+                    <div class="camera-fields">
+                        <label class="camera-field"><span>RTSP-Port</span><input type="number" name="port" min="1" max="65535" value="554"></label>
+                        <label class="camera-field"><span>RTSP-Pfad</span><input name="path" maxlength="160" value="/live/ch00_0"></label>
+                    </div>
+                </details>
+                <button class="save secondary" type="submit">Kamera hinzufügen</button>
             </form>
-        </article>
+        </details>
         {% endif %}
         {% for camera in cameras %}
-        <article class="card"><div class="card-head"><h3>📷 {{ camera.name }}</h3><span class="status {{ 'ok' if camera.enabled else 'none' }}">{{ camera.camera_id }}</span></div>
+        <article class="card{% if camera_target == camera.camera_id %} camera-selected{% endif %}" id="growcam-{{ camera.camera_id }}">
+            <details class="camera-config" {% if cameras|length == 1 or camera_target == camera.camera_id %}open{% endif %}>
+            <summary>📷 {{ camera.name }} <span class="status {{ 'ok' if camera.enabled and not camera.auth_paused else 'none' }}">{{ camera.camera_id }}</span>{% if camera.auth_paused %} · Pausiert{% elif not camera.enabled %} · Inaktiv{% endif %}</summary>
             <form class="camera-form" method="post" action="{{ url_for('growcam_hardware_configure') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}"><input type="hidden" name="connection_tent_id" value="{{ connection_tent_id }}">
                 <div class="camera-fields"><label class="camera-field"><span>Anzeigename</span><input name="name" value="{{ camera.name }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Kamera-IP</span><input name="host" value="{{ camera.host }}" inputmode="decimal" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Station</span><input type="hidden" name="tent_id" value="{{ connection_tent_id }}"><input value="{{ (tents|selectattr('id', 'equalto', connection_tent_id)|map(attribute='name')|first) or connection_tent_id }}" readonly></label><label class="camera-field"><span>RTSP-Port</span><input type="number" name="port" value="{{ camera.port }}" min="1" max="65535" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Benutzer</span><input name="username" value="{{ camera.username }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>RTSP-Pfad</span><input name="path" value="{{ camera.path }}" maxlength="160" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label></div>
                 {% if camera.auth_paused %}
@@ -99,6 +128,7 @@
                     <a class="save secondary" href="{{ url_for('growcam_page', camera_id=camera.camera_id) }}">Zur Kamera</a>
                 </div>
             </form>
+            </details>
         </article>
         {% endfor %}
         </div>
@@ -578,14 +608,10 @@
         renderCapabilityRouting();
     }
 
-    async function loadStations(){
-        const res = await fetch("/api/tents");
-        const data = await res.json();
-        const tents = data.tents || [];
-        select.innerHTML = tents.map(t => `<option value="${t.id}">${t.name || t.id}${t.control_enabled ? ' · LIVE' : t.shadow_enabled ? ' · SHADOW' : ''}</option>`).join("");
-        const wanted = tents.some(t=>t.id===preferred) ? preferred : "";
-        select.value = wanted;
-        if(select.value) loadStation(select.value);
+    function loadStations(){
+        select.value = preferred;
+        if(select.value) return loadStation(select.value);
+        banner.textContent = "Keine Station verfügbar.";
     }
 
     grid.addEventListener("click", event => {
@@ -640,6 +666,8 @@
     select.addEventListener("change",()=>{
         const url = new URL(location.href);
         url.searchParams.set("tent", select.value);
+        if(document.getElementById("growcam-add")?.open) url.searchParams.set("camera", "add");
+        else url.searchParams.delete("camera");
         // Load settings and camera forms for the same station atomically.
         location.assign(url);
     });
@@ -799,6 +827,13 @@
     async function init(){
         const requestedModule = location.hash.replace(/^#/, "");
         if(requestedModule) openConnectionModule(requestedModule);
+        if(requestedModule === 'growcam-connection'){
+            const panel = document.getElementById('camera-connection-panel');
+            const selected = panel.querySelector('.camera-selected');
+            if(selected && !document.querySelector('.wrap > .flash')){
+                selected.scrollIntoView({block:'start'});
+            }
+        }
         await loadGatewayCatalog();
         await loadStations();
     }

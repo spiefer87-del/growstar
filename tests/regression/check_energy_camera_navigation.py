@@ -24,7 +24,7 @@ def main():
     cameras = [{"camera_id": "camera_1", "tent_id": "tent_1"},
                {"camera_id": "camera_2", "tent_id": "tent_2"}]
     scope = extract_function("routes/dashboard.py", "grow_control_connections", {
-        "request": request, "tent_manager": manager, "growcam_public_configs": lambda: cameras,
+        "request": request, "tent_manager": manager, "growcams_for_tent": lambda station_id, enabled_only: [c for c in cameras if c["tent_id"] == station_id],
         "render_template": lambda name, **values: values,
     })
     for query, station, expected in [
@@ -47,8 +47,6 @@ def main():
     save = Mock()
     pause = Mock()
     audit = Mock()
-    def no_camera(_):
-        return None
     manager.get.return_value = {"id": "tent_1"}
     config = {"camera_id": "camera_1", "tent_id": "tent_1", "name": "Kamera 1",
               "host": "192.0.2.1", "port": 554}
@@ -56,7 +54,7 @@ def main():
     configure = extract_function("routes/camera.py", "growcam_hardware_configure", dict(
         request=request, selected_camera=lambda: config, save_config=save,
         pause_for_setup=pause, _audit=audit, flash=flash, redirect=redirect,
-        url_for=url_for, tent_manager=manager, camera_for_tent=lambda *a, **k: no_camera(a),
+        url_for=url_for, tent_manager=manager,
     ))
     with app.test_request_context("/", method="POST", data={
         "connection_tent_id": "tent_2", "tent_id": "tent_2", "action": "pause"}):
@@ -81,10 +79,10 @@ def main():
     connections = read("templates/connections.html")
     assert "connection_tent_id|tojson" in connections
     assert 'name="connection_tent_id"' in connections
-    assert "and not cameras" in connections
+    assert 'id="growcam-add"' in connections and "and connection_tent_id and not cameras" not in connections
     assert "location.assign(url)" in connections
     camera = read("templates/plants/camera.html")
-    assert camera.count("tent=camera.tent_id") == 2
+    assert camera.count("tent=camera.tent_id, camera=camera.camera_id") == 2
     assert "{% for camera_item in cameras %}" in camera
     print("OK: station scope, stale camera scope, redirects, energy targets, global camera menu")
 

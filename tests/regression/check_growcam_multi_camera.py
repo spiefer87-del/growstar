@@ -116,7 +116,7 @@ def main():
                 and "Kamera hinzufügen" in connections
                 and "camera_id" in connections
                 and "camera_id" in camera_page
-                and "growcam_for_tent(tent_id)" in dashboard,
+                and "growcams_for_tent(tent_id)" in dashboard,
                 "Verbindungen, Medienseite und Stationsdashboard sind mehrkamerafähig",
             )
             require(

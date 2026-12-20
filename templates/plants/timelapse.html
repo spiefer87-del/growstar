@@ -8,7 +8,7 @@
 {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="pm-flashes">{% for category,message in messages %}<div class="pm-flash {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% endwith %}
 
 <nav class="pm-photo-scope" aria-label="Zeitrafferkamera auswählen">
-{% for item in cameras %}<a class="{{ 'active' if item.camera_id == camera.camera_id else '' }}" href="{{ url_for('growcam_timelapse_page', camera_id=item.camera_id) }}">📷 {{ item.name }} · {{ item.tent_id }}</a>{% endfor %}
+{% for item in cameras %}<a class="{{ 'active' if item.camera_id == camera.camera_id else '' }}" href="{{ url_for('growcam_timelapse_page', camera_id=item.camera_id) }}">📷 {{ item.name }} · {{ item.tent_id }} · {{ item.camera_id }}</a>{% endfor %}
 </nav>
 
 <section class="pm-timelapse-toggle pm-card" aria-label="Zeitraffer-Aufnahmen">

@@ -130,6 +130,14 @@ h3 {
     font-size: 1.25rem;
     line-height: 1;
 }
+.station-camera-picker { position:relative; flex:none; }
+.station-camera-picker summary { cursor:pointer; list-style:none; }
+.station-camera-picker summary::-webkit-details-marker { display:none; }
+.station-camera-picker[open] summary { border-color:#4ade80; }
+.station-camera-links { position:absolute; z-index:20; top:calc(100% + 6px); left:0; width:min(270px, 100vw - 150px); max-height:50vh; overflow:auto; background:var(--card); border:1px solid rgba(148,163,184,.4); border-radius:12px; box-shadow:0 12px 32px rgba(0,0,0,.4) }
+.station-camera-links a { display:block; padding:12px; font-size:14px; text-decoration:none; color:var(--text); overflow-wrap:anywhere; }
+.station-camera-links a:hover,.station-camera-links a:focus-visible { background:rgba(34,197,94,.16); }
+.station-camera-links small { display:block; color:var(--muted); margin-top:3px; }
 .header-camera-link {
     display: inline-flex;
     align-items: center;
@@ -496,6 +504,9 @@ h3 {
     .user-panel { display: none; }
     .card { padding: 13px 8px; min-height: 105px; }
     .heading-climate-slot { margin-top: 8px; }
+    .station-camera-picker .header-camera-link { font-size:11px; white-space:nowrap; padding:0 8px; }
+    .heading-wrap:has(.station-camera-picker) { min-width: 207px; }
+    .topline:has(.station-camera-picker) { flex-wrap:wrap; gap:10px; }
     .header-climate-mode { width: 40px; height: 40px; flex-basis: 40px; }
     .header-camera-link { min-height: 40px; padding: 0 11px; }
     #profile-card .phase-badge { padding: 5px 9px; font-size: .78rem; }
@@ -555,7 +566,18 @@ h3 {
                     <span id="climate-mode-icon" class="header-climate-mode-icon" aria-hidden="true">◐</span>
                     <span id="profile-phase" class="visually-hidden">---</span>
                 </div>
-                {% if station_camera_available %}
+                {% if station_cameras|length > 1 %}
+                <details class="station-camera-picker">
+                    <summary class="header-camera-link" aria-label="Livekamera für {{ tent_name }} auswählen">LIVE · {{ station_cameras|length }} ▾</summary>
+                    <nav class="station-camera-links" aria-label="Kameras in {{ tent_name }}">
+                        {% for cam in station_cameras %}
+                        <a href="{{ url_for('growcam_live_viewer', camera_id=cam.camera_id) }}">{{ cam.name }}
+                            <small>{{ cam.camera_id }}{% if cam.auth_paused %} · Pausiert{% endif %}</small>
+                        </a>
+                        {% endfor %}
+                    </nav>
+                </details>
+                {% elif station_camera_available %}
                 <a
                     class="header-camera-link"
                     href="{{ url_for('growcam_live_viewer', camera_id=station_camera_id) }}"
@@ -689,6 +711,18 @@ h3 {
 
 <script>
 (() => {
+    const picker = document.querySelector('.station-camera-picker');
+    if(picker){
+        document.addEventListener('click', event => {
+            if(!picker.contains(event.target)) picker.open = false;
+        });
+        picker.addEventListener('keydown', event => {
+            if(event.key === 'Escape'){
+                picker.open = false;
+                picker.querySelector('summary').focus();
+            }
+        });
+    }
     const TENT_ID = {{ tent_id|tojson }};
     const DEFAULT_TENT_ID = {{ default_tent_id|tojson }};
     const STATE_URL = `/api/tents/${encodeURIComponent(TENT_ID)}/state`;

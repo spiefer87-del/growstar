@@ -439,24 +439,37 @@ def create_camera(data, *, rtsp_password=None):
         while f"camera_{number}" in _configs:
             number += 1
         camera_id = f"camera_{number}"
+        # Check under the same lock as insertion to catch repeated submissions.
+        item = {**dict(data or {}), "camera_id": camera_id}
+        candidate = _normalize_config(item, camera_id)
+        if candidate["host"] and any(
+            all(cam.get(field) == candidate[field] for field in ("tent_id", *_ENDPOINT))
+            for cam in _configs.values()
+        ):
+            raise ValueError("Diese Kameraverbindung ist für die Station bereits eingerichtet.")
         previous_number = _next_camera_number
         _next_camera_number = number + 1
         try:
-            return save_config({**dict(data or {}), "camera_id": camera_id}, rtsp_password=rtsp_password)
+            return save_config(item, rtsp_password=rtsp_password)
         except Exception:
             _next_camera_number = previous_number
             raise
 
 
+def cameras_for_tent(tent_id, *, enabled_only=True):
+    """Return all cameras of this station, in creation order."""
+    station = str(tent_id or "")
+    matches = [
+        item for item in list_public_configs()
+        if item.get("tent_id") == station
+        and (not enabled_only or (item.get("enabled") and item.get("host")))
+    ]
+    return sorted(matches, key=lambda item: int(item["camera_id"].split("_")[1]))
+
+
 def camera_for_tent(tent_id, *, enabled_only=True):
-    tent_id = str(tent_id or "")
-    for camera in list_public_configs():
-        if camera.get("tent_id") != tent_id:
-            continue
-        if enabled_only and (not camera.get("enabled") or not camera.get("host")):
-            continue
-        return camera
-    return None
+    """Compatibility for callers needing a single camera."""
+    return next(iter(cameras_for_tent(tent_id, enabled_only=enabled_only)), None)
 
 
 def _rtsp_url(config):
@@ -804,9 +817,6 @@ def test_and_save_connection(data, *, rtsp_password=None, clear_password=False,
         with _config_lock:
             if _configs.get(key) != previous:
                 raise ValueError("Die Kamera wurde während des Tests geändert. Test verworfen.")
-            duplicate = camera_for_tent(candidate["tent_id"], enabled_only=False)
-            if duplicate and duplicate["camera_id"] != key:
-                raise ValueError("Dieser Station ist bereits eine Kamera zugeordnet.")
             saved = _commit_camera(candidate, previous)
             _status_for(key).update(last_error=None, live_error=None, recording_error=None,
                                     consecutive_failures=0)
@@ -1720,6 +1730,7 @@ __all__ = (
     "PRIMARY_CAMERA_ID",
     "TIMELAPSE_DIR",
     "camera_for_tent",
+    "cameras_for_tent",
     "camera_health_snapshot",
     "capture_snapshot",
     "create_camera",

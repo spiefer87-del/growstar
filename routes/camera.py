@@ -27,7 +27,6 @@ from plant_management.photos import (
     photo_storage_summary,
 )
 from services.growcam import (
-    camera_for_tent,
     capture_snapshot,
     create_camera,
     delete_recording,
@@ -78,7 +77,10 @@ def _audit(action, details=None, *, camera_id="camera_1"):
 
 def register(app):
     def selected_camera():
-        camera_id = request.values.get("camera_id")
+        # Form submissions must target the camera shown on that card.
+        camera_id = (request.form if request.method == "POST" else request.args).get("camera_id")
+        if request.method == "POST" and not camera_id:
+            abort(400)
         camera = public_config(camera_id)
         if camera is None:
             abort(404)
@@ -154,9 +156,6 @@ def register(app):
         try:
             if not tent_manager.get(tent_id):
                 raise ValueError("Die ausgewählte Station existiert nicht.")
-            duplicate = camera_for_tent(tent_id, enabled_only=False)
-            if duplicate and duplicate["camera_id"] != camera_id:
-                raise ValueError("Dieser Station ist bereits eine Kamera zugeordnet.")
             config = save_config({
                 **current,
                 "enabled": request.form.get("enabled") == "1",
@@ -224,16 +223,16 @@ def register(app):
     @permission_required("hardware.configure")
     def growcam_hardware_add():
         tent_id = str(request.form.get("tent_id") or "").strip()
+        target = "add"
         try:
             tent = tent_manager.get(tent_id)
             if not tent:
                 raise ValueError("Die ausgewählte Station existiert nicht.")
-            existing = camera_for_tent(tent_id, enabled_only=False)
-            if existing:
-                raise ValueError("Dieser Station ist bereits eine Kamera zugeordnet.")
             camera = create_camera({
                 "enabled": True,
-                "name": request.form.get("name") or f"GrowCam {tent.get('name') or tent_id}",
+                "name": (request.form.get("name") or "").strip() or f"GrowCam {tent.get('name') or tent_id}",
+                "port": request.form.get("port") or 554,
+                "path": request.form.get("path") or "/live/ch00_0",
                 "host": request.form.get("host"),
                 "username": request.form.get("username"),
                 "tent_id": tent_id,
@@ -243,10 +242,11 @@ def register(app):
                 {"host": camera["host"], "tent_id": tent_id},
                 camera_id=camera["camera_id"],
             )
+            target = camera["camera_id"]
             flash("GrowCam wurde hinzugefügt und aktiviert.", "success")
         except Exception as exc:
             flash(str(exc), "error")
-        return redirect(url_for("grow_control_connections", tent=tent_id, _anchor="growcam-connection"))
+        return redirect(url_for("grow_control_connections", tent=tent_id, camera=target, _anchor="growcam-connection"))
 
     @app.post("/devices/growcam/konfiguration")
     @app.post("/grow-control/connections/growcam/konfiguration")
@@ -265,15 +265,12 @@ def register(app):
                 pause_for_setup(camera_id)
                 _audit("hardware.growcam_paused", camera_id=camera_id)
                 flash(f"{current['name']} · Neue Kamerazugriffe sind pausiert.", "success")
-                return redirect(url_for("grow_control_connections", tent=redirect_tent, _anchor="growcam-connection"))
+                return redirect(url_for("grow_control_connections", tent=redirect_tent, camera=camera_id, _anchor="growcam-connection"))
             if current.get("auth_paused") and action != "test":
                 raise ValueError("Für diese Kamera bitte den Einzeltest verwenden.")
             tent_id = str(request.form.get("tent_id") or current.get("tent_id") or "").strip()
             if not tent_manager.get(tent_id):
                 raise ValueError("Die ausgewählte Station existiert nicht.")
-            duplicate = camera_for_tent(tent_id, enabled_only=False)
-            if duplicate and duplicate["camera_id"] != camera_id:
-                raise ValueError("Dieser Station ist bereits eine Kamera zugeordnet.")
             settings = {
                 **current,
                 "name": request.form.get("name"),
@@ -309,7 +306,7 @@ def register(app):
             )
         except Exception as exc:
             flash(str(exc), "error")
-        return redirect(url_for("grow_control_connections", tent=redirect_tent, _anchor="growcam-connection"))
+        return redirect(url_for("grow_control_connections", tent=redirect_tent, camera=camera_id, _anchor="growcam-connection"))
 
     @app.post("/pflanzenmanagement/kamera/aufnahme")
     @permission_required("plants.edit")
