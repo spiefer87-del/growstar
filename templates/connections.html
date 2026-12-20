@@ -49,7 +49,25 @@
             <form class="camera-form" method="post" action="{{ url_for('growcam_hardware_configure') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
                 <div class="camera-fields"><label class="camera-field"><span>Anzeigename</span><input name="name" value="{{ camera.name }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Kamera-IP</span><input name="host" value="{{ camera.host }}" inputmode="decimal" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Station</span><select name="tent_id" required {{ 'disabled' if not has_permission('hardware.configure') else '' }}>{% for tent in tents %}<option value="{{ tent.id }}" {{ 'selected' if tent.id == camera.tent_id else '' }}>{{ tent.name }} · {{ tent.id }}</option>{% endfor %}</select></label><label class="camera-field"><span>RTSP-Port</span><input type="number" name="port" value="{{ camera.port }}" min="1" max="65535" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>Benutzer</span><input name="username" value="{{ camera.username }}" maxlength="80" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label><label class="camera-field"><span>RTSP-Pfad</span><input name="path" value="{{ camera.path }}" maxlength="160" required {{ 'readonly' if not has_permission('hardware.configure') else '' }}></label></div>
                 {% if camera.auth_paused %}
-                <div class="flash error" role="status">Die Kamera hat die RTSP-Anmeldung abgelehnt. Nach einem erfolgreichen Test setzt Growstar aktive Aufnahmen fort.</div>
+                <div class="flash error" role="status">
+                    {% if camera.pause_reason == "maintenance" %}
+                    Neue Kamerazugriffe sind für die Einrichtung pausiert.
+                    {% else %}
+                    <strong>RTSP{% if camera.pause_reason in ("401", "403") %} {{ camera.pause_reason }}{% endif %} · Anmeldung abgelehnt</strong>
+                    <div>Growstar pausiert neue Zugriffe. Ob die Kamera das Konto gesperrt hat, ist offen.</div>
+                    {% endif %}
+                </div>
+                <details class="camera-help" open>
+                    <summary><strong>Verbindung wiederherstellen</strong></summary>
+                    <ol>
+                        <li>Liveansichten schließen. Andere Programme mit automatischen Anmeldeversuchen anhalten.</li>
+                        <li>Den lokalen Zugang über VIVOSUN klären. Bei einer Sperre zuerst den Support kontaktieren.</li>
+                        <li>Nach einer Neueinrichtung die Kamera in der VIVOSUN-App koppeln, das Livebild prüfen und die IP im Router abgleichen.</li>
+                        <li>Den bestätigten lokalen Zugang hier einmal prüfen. Scheitert der Test, bleiben die bisherigen Einstellungen und die Pause erhalten.</li>
+                    </ol>
+                    Ein Werksreset löscht Kameraeinstellungen und erfordert eine neue Kopplung.
+                    <a href="https://vivosun.com/de-DE/support/guide/growcam-c4" target="_blank" rel="noopener noreferrer">C4-Handbuch öffnen ↗</a>
+                </details>
                 {% endif %}
                 {% if has_permission('hardware.configure') %}
                 <label class="camera-field">
@@ -64,8 +82,16 @@
                 {% endif %}
                 <div class="actions">
                     {% if has_permission('hardware.configure') %}
+                    {% if camera.auth_paused %}
+                    <input type="hidden" name="pause_id" value="{{ camera.pause_id }}">
+                    <label class="camera-help"><input type="checkbox" name="confirmed" value="1" required autocomplete="off">
+                        Ich habe den lokalen Zugang geprüft und möchte genau ein Testbild anfordern.</label>
+                    <button class="save" type="submit" name="action" value="test">Einmal testen und fortsetzen</button>
+                    {% else %}
                     <button class="save secondary" type="submit">Verbindung speichern</button>
-                    <button class="save" type="submit" name="action" value="test">Speichern &amp; testen</button>
+                    <button class="save" type="submit" name="action" value="test">Testen und bei Erfolg speichern</button>
+                    <button class="save secondary" type="submit" name="action" value="pause" formnovalidate>Für Einrichtung pausieren</button>
+                    {% endif %}
                     {% endif %}
                     <a class="save secondary" href="{{ url_for('growcam_page', camera_id=camera.camera_id) }}">Zur Kamera</a>
                 </div>

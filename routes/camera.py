@@ -43,6 +43,8 @@ from services.growcam import (
     mjpeg_stream,
     next_timelapse_capture_label,
     public_config,
+    pause_for_setup,
+    test_and_save_connection,
     resolve_recording,
     resolve_timelapse_video,
     resolve_timelapse_frame,
@@ -253,13 +255,21 @@ def register(app):
         current = selected_camera()
         camera_id = current["camera_id"]
         try:
+            action = request.form.get("action", "save")
+            if action == "pause":
+                pause_for_setup(camera_id)
+                _audit("hardware.growcam_paused", camera_id=camera_id)
+                flash(f"{current['name']} · Neue Kamerazugriffe sind pausiert.", "success")
+                return redirect(url_for("grow_control_connections", _anchor="growcam-connection"))
+            if current.get("auth_paused") and action != "test":
+                raise ValueError("Für diese Kamera bitte den Einzeltest verwenden.")
             tent_id = str(request.form.get("tent_id") or current.get("tent_id") or "").strip()
             if not tent_manager.get(tent_id):
                 raise ValueError("Die ausgewählte Station existiert nicht.")
             duplicate = camera_for_tent(tent_id, enabled_only=False)
             if duplicate and duplicate["camera_id"] != camera_id:
                 raise ValueError("Dieser Station ist bereits eine Kamera zugeordnet.")
-            config = save_config({
+            settings = {
                 **current,
                 "name": request.form.get("name"),
                 "host": request.form.get("host"),
@@ -267,29 +277,30 @@ def register(app):
                 "path": request.form.get("path"),
                 "username": request.form.get("username"),
                 "tent_id": tent_id,
-            }, camera_id=camera_id,
+            }
+            credentials = dict(
                 rtsp_password=request.form.get("rtsp_password"),
                 clear_password=request.form.get("clear_rtsp_password") == "1",
             )
+            if action == "test":
+                config, width, height = test_and_save_connection(
+                    settings, **credentials, confirmed=request.form.get("confirmed") == "1",
+                    pause_id=request.form.get("pause_id", ""),
+                )
+                flash(f"{config['name']} · Bild geprüft ({width} × {height}). Verbindung gespeichert."
+                      + (" Aufnahmen bleiben deaktiviert." if not config["enabled"] else ""), "success")
+            else:
+                config = save_config(settings, camera_id=camera_id, **credentials)
+                flash("GrowCam-Verbindung wurde gespeichert.", "success")
             _audit(
                 "hardware.growcam_connection_configured",
                 {
                     "host": config["host"],
                     "port": config["port"],
-                    "path": config["path"],
+                    "tested": action == "test",
                 },
                 camera_id=camera_id,
             )
-            if request.form.get("action") == "test":
-                result = capture_snapshot(camera_id=camera_id, connection_test=True)
-                if result["success"]:
-                    flash(f"{config['name']} liefert ein Bild ({result['width']} × {result['height']}).", "success")
-                else:
-                    flash(f"{config['name']} · {result['error']}", "error")
-            elif config.get("auth_paused"):
-                flash("Gespeichert. Zum Fortsetzen bitte die Verbindung testen.", "success")
-            else:
-                flash("GrowCam-Verbindung wurde gespeichert.", "success")
         except Exception as exc:
             flash(str(exc), "error")
         return redirect(url_for("grow_control_connections", _anchor="growcam-connection"))

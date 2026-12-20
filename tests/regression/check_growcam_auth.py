@@ -56,7 +56,14 @@ def main():
         assert client.post(url, data=form).status_code == 302
         assert run.call_count == 1
         assert cam.CONFIG_FILE.stat().st_mode & 0o777 == 0o600
-        assert cam.load_config()["auth_paused"]
+        paused = cam.load_config()
+        assert paused["auth_paused"] and paused["pause_reason"] == "401"
+        assert not paused["has_rtsp_password"] and password not in cam.CONFIG_FILE.read_text()
+        assert paused["name"] != form["name"]
+        assert client.post(url, data=form).status_code == 302
+        assert run.call_count == 1
+        assert client.post(url, data={**form, "pause_id": paused["pause_id"]}).status_code == 302
+        assert run.call_count == 1
         assert not cam.public_config("camera_2")["auth_paused"]
         assert not cam.capture_snapshot()["success"]
         assert not cam.start_video_recording(30, 1)["success"]
@@ -84,11 +91,47 @@ def main():
 
         cam.save_config({**cam.public_config(), "enabled": False})
         run.side_effect = success
-        assert client.post(url, data={**form, "rtsp_password": ""}).status_code == 302
+        recovery = {**form, "pause_id": paused["pause_id"], "confirmed": "1"}
+        assert client.post(url, data=recovery).status_code == 302
         restored = cam.load_config()
         assert restored["has_rtsp_password"] and not restored["auth_paused"]
         assert not restored["enabled"] and not cam.LATEST_IMAGE.exists()
         assert run.call_count == 2
+        assert client.post(url, data=recovery).status_code == 302
+        assert run.call_count == 2  # replaying an old recovery request must not connect
+        assert restored["name"] == form["name"]
+
+        assert client.post(url, data={"action": "pause", "camera_id": "camera_1"}).status_code == 302
+        maintenance = cam.load_config()
+        assert maintenance["pause_reason"] == "maintenance"
+        assert not cam.public_config("camera_2")["auth_paused"]
+        assert run.call_count == 2
+        retry = {**recovery, "pause_id": maintenance["pause_id"], "path": "/", "rtsp_password": ""}
+        run.side_effect = None
+        run.return_value = SimpleNamespace(returncode=1, stderr="404 Not Found")
+        assert client.post(url, data=retry).status_code == 302
+        assert cam.load_config() == maintenance
+        assert run.call_count == 3
+
+        run.return_value = SimpleNamespace(returncode=1, stderr="403 Forbidden")
+        assert client.post(url, data={**retry, "rtsp_password": "trial-only"}).status_code == 302
+        denied = cam.load_config()
+        assert denied["pause_reason"] == "403" and denied["pause_id"] != maintenance["pause_id"]
+        assert denied["path"] == form["path"] and "trial-only" not in cam.CONFIG_FILE.read_text()
+        assert client.post(url, data=retry).status_code == 302
+        assert run.call_count == 4
+        retry["pause_id"] = denied["pause_id"]
+        run.side_effect = success
+        with patch.object(cam, "_atomic_write_json", side_effect=OSError("test")):
+            assert client.post(url, data=retry).status_code == 302
+            assert cam.public_config() == denied
+        assert cam.load_config() == denied
+        assert client.post(url, data=retry).status_code == 302
+        restored = cam.load_config()
+        assert restored["path"] == "/" and not restored["auth_paused"]
+        assert restored["has_rtsp_password"] and not restored["enabled"]
+        assert not cam.LATEST_IMAGE.exists() and run.call_count == 6
+        print("✅ Wartung, 404, 403, alte Formulare und Schreibfehler erhalten die bisherigen Verbindungsdaten.")
         try:
             cam.save_config({**restored, "host": "192.168.10.5"})
         except ValueError:
@@ -114,6 +157,17 @@ def main():
         assert not cam.public_config()["has_rtsp_password"]
         assert json.loads(cam.CONFIG_FILE.read_text()) == prior
         print("✅ Netzwerkfehler lösen keine Anmeldepause aus. Schreibfehler erhalten die gespeicherte Konfiguration.")
+
+        # 3.18.19 registries stored only auth_paused.
+        prior["cameras"][0]["auth_paused"] = True
+        cam.CONFIG_FILE.write_text(json.dumps(prior))
+        legacy = cam.load_config()
+        assert legacy["auth_paused"] and legacy["pause_reason"] == "auth"
+        count = run.call_count
+        assert not cam.capture_snapshot()["success"] and count == run.call_count
+        assert client.post(url, data={**form, "action": "save"}).status_code == 302
+        assert not cam.public_config()["has_rtsp_password"] and count == run.call_count
+        print("✅ Eine bestehende Pause aus 3.18.19 bleibt ohne neue Anmeldung bestehen.")
 
 
 if __name__ == "__main__":

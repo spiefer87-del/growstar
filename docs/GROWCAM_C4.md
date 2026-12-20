@@ -11,8 +11,9 @@ wird weder die VIVOSUN-Cloud noch ein VIVOSUN-Kontokennwort benötigt.
    Gerätekennwort eintragen. Das VIVOSUN-Kontokennwort gehört ausschließlich
    zur Hersteller-App. Für das bisher getestete C4-Modell waren TCP-Port
    `554` und der Pfad `/live/ch00_0` eingerichtet.
-3. **Speichern & testen** prüft ein einzelnes Bild, auch bei deaktivierter
-   Kamera. Das Testbild wird verworfen. Ein leeres Kennwortfeld behält ein
+3. **Testen und bei Erfolg speichern** prüft ein einzelnes Bild, auch bei
+   deaktivierter Kamera. Growstar verwirft das Testbild und übernimmt
+   die eingegebenen Verbindungsdaten erst bei Erfolg. Ein leeres Kennwortfeld behält ein
    gespeichertes Kennwort. Zum Löschen den dafür vorgesehenen Haken setzen.
 4. Unter **Pflanzenmanagement → Kamera** bei Bedarf die automatischen
    Standbilder wieder aktivieren.
@@ -27,6 +28,38 @@ Growstar überschreibt bei jeder Aufnahme ausschließlich
 `instance/growcam/latest.jpg`. Dadurch entsteht kein unbegrenztes Archiv.
 Die lokale Konfiguration liegt mit eingeschränkten Dateirechten unter
 `instance/growcam.json`.
+
+## Verbindung nach einer abgelehnten Anmeldung wiederherstellen
+
+Wenn RTSP eine Anmeldung ablehnt (401 oder 403), pausiert Growstar neue
+Zugriffe auf diese Kamera. Eine in Version 3.18.19 begonnene Pause bleibt
+erhalten. Der genaue Fehlercode ist bei älteren Pausen unbekannt.
+Bei einem falschen Pfad (404) oder einem Netzwerkfehler meldet Growstar
+den jeweiligen Fehler. Eine bestehende Pause bleibt dabei erhalten.
+
+1. Unter **Verbindungen → Kamera-Verbindungen** die betroffene Kamera
+   auswählen. Wenn noch keine Pause besteht, **Für Einrichtung pausieren**
+   drücken. Das speichert keine Änderungen am Formular. Laufende Videos
+   auslaufen lassen und offene Liveansichten schließen. Der Watchdog kann
+   die ausbleibenden Bilder weiterhin melden.
+2. Den lokalen Zugang mit VIVOSUN klären. Der RTSP-Fehler allein beweist
+   keine Kontosperre. GrowCam PC berichtet von einer Sperre des lokalen
+   DVRIP-Benutzers mit Ret=205. Growstar fragt diesen Dienst nicht ab.
+3. Nur wenn eine Neueinrichtung erforderlich und der Verlust der bisherigen
+   Kameraeinstellungen akzeptabel ist, dem [C4-Handbuch](https://vivosun.com/de-DE/support/guide/growcam-c4)
+   folgen. Nach einem Werksreset die Kamera in der VIVOSUN-App neu koppeln,
+   Livebild und Router-Zuordnung prüfen und die lokale Anmeldung klären.
+4. IP, Port, Pfad und lokalen Benutzer kontrollieren. Bei einer geänderten
+   IP, einem neuen Port oder Benutzer ein gespeichertes Kennwort erneut
+   eingeben oder ausdrücklich entfernen. Keine Zugangsdaten ins Pfadfeld
+   eintragen. Das Kontrollkästchen bestätigen und **Einmal testen und
+   fortsetzen** wählen. Nur ein gültiges Bild beendet die Pause. Eine
+   zuvor deaktivierte Kamera bleibt deaktiviert. Bei Fehlern vor einem
+   weiteren Test zuerst die Ursache klären.
+
+Growstar führt keinen Werksreset aus und entsperrt keine Geräte.
+[Dokumentation zum Testgerät von GrowCam PC](https://nick2bad4u.github.io/growcam-pc/docs/growcam-c4-setup)
+und [Hinweise zur Wiederherstellung](https://nick2bad4u.github.io/growcam-pc/docs/troubleshooting).
 
 ## Livestream
 
