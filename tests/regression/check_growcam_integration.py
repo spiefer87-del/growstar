@@ -196,19 +196,23 @@ def main():
 
             jpeg = growcam.LATEST_IMAGE.read_bytes()
 
-            class FakeStdout:
-                def __init__(self):
-                    self.chunks = [jpeg[:300], jpeg[300:], b""]
-
-                def read(self, _size):
-                    return self.chunks.pop(0)
+            import socket
 
             class FakeProcess:
                 def __init__(self, command, **_kwargs):
                     captured_command[:] = command
-                    self.stdout = FakeStdout()
+                    reader, self.writer = socket.socketpair()
+                    self.stdout = reader.makefile("rb", buffering=0)
+                    reader.close()
+                    self.writer.sendall(jpeg)
 
                 def poll(self):
+                    return 0 if self.writer.fileno() < 0 else None
+
+                def terminate(self):
+                    self.writer.close()
+
+                def wait(self, timeout=None):
                     return 0
 
             growcam.subprocess.Popen = FakeProcess

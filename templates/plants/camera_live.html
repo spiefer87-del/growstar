@@ -14,7 +14,7 @@
         .topbar,.controls{position:fixed;z-index:5;display:flex;align-items:center;gap:8px;padding:8px;border:1px solid rgba(148,163,184,.24);border-radius:14px;background:rgba(2,6,23,.78);box-shadow:0 8px 30px rgba(0,0,0,.32);backdrop-filter:blur(10px)}
         .topbar{top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));justify-content:space-between;pointer-events:none}
         .identity{min-width:0;padding:0 5px}.identity strong,.identity span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.identity strong{font-size:.9rem}.identity span{margin-top:2px;color:#94a3b8;font-size:.7rem}
-        .live{flex:0 0 auto;padding:5px 9px;border:1px solid rgba(74,222,128,.5);border-radius:999px;background:rgba(22,163,74,.22);color:#86efac;font-size:.68rem;font-weight:900;letter-spacing:.06em}
+        .live{pointer-events:auto;flex:0 0 auto;padding:5px 9px;border:1px solid rgba(74,222,128,.5);border-radius:999px;background:rgba(22,163,74,.22);color:#86efac;font-size:.68rem;font-weight:900;letter-spacing:.06em}
         .controls{left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100vw - 20px)}
         button,a{display:inline-flex;align-items:center;justify-content:center;min-width:42px;min-height:42px;padding:8px 11px;border:1px solid rgba(148,163,184,.28);border-radius:10px;background:rgba(30,41,59,.92);color:#f8fafc;font:inherit;font-size:.78rem;font-weight:800;text-decoration:none;cursor:pointer;touch-action:manipulation}
         button:hover,a:hover,button:focus-visible,a:focus-visible{border-color:#4ade80;background:#14532d}
@@ -25,11 +25,11 @@
 </head>
 <body>
 <main id="viewer" class="viewer" aria-label="Livebild von {{ camera.name }}">
-    <img id="camera-image" src="{{ url_for('growcam_live', camera_id=camera.camera_id, viewer=1) }}" alt="Livestream von {{ camera.name }}" draggable="false">
+    <img id="camera-image" data-src="{{ url_for('growcam_live', camera_id=camera.camera_id, viewer=1) }}" alt="Livestream von {{ camera.name }}" draggable="false">
 </main>
 <header class="topbar">
     <div class="identity"><strong>📷 {{ camera.name }}</strong><span>{{ tent_name }} · {{ camera.live_width }} px · {{ camera.live_fps }} Bilder/s</span></div>
-    <span class="live">● LIVE</span>
+    <button type="button" class="live" id="toggle-live">Live starten</button>
 </header>
 <nav class="controls" aria-label="Kamerasteuerung">
     <a href="{{ url_for('grow_control_tent', tent_id=camera.tent_id) }}" title="Zur Station">← <span class="button-text">Station</span></a>
@@ -84,7 +84,26 @@
     function stop() { dragging = false; viewer.classList.remove("dragging"); }
     viewer.addEventListener("pointerup", stop);
     viewer.addEventListener("pointercancel", stop);
-    image.addEventListener("error", () => { error.hidden = false; });
+    const toggle = document.getElementById("toggle-live");
+    function pause() {
+        image.removeAttribute("src");
+        image.style.visibility = "hidden";
+        toggle.textContent = "Live starten";
+    }
+    function play() {
+        if (document.hidden || image.hasAttribute("src")) return;
+        error.hidden = true;
+        image.style.visibility = "visible";
+        image.src = image.dataset.src;
+        toggle.textContent = "● LIVE · Stopp";
+    }
+    toggle.addEventListener("click", () => image.hasAttribute("src") ? pause() : play());
+    document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+    window.addEventListener("pagehide", pause);
+    image.addEventListener("error", () => {
+        if (image.hasAttribute("src")) { pause(); error.hidden = false; }
+    });
+    if (document.hidden) pause(); else play();
     image.addEventListener("load", () => { error.hidden = true; });
     apply();
 })();

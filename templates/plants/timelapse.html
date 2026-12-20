@@ -18,6 +18,7 @@
 
 <section class="pm-grid">
 <details id="timelapse-plan" name="timelapse-sections" class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if request.args.get('plan') == '1' else '' }}><summary class="pm-card-head"><h2>Aufnahmeplan</h2></summary><div class="pm-card-body">
+<p class="pm-help">{% if camera.auth_paused %}Kamerazugriff pausiert. Bitte die Verbindung prüfen.{% elif not camera.enabled %}Aktiviere die Kamera unter Medien → Kamera, damit der Zeitraffer aufnehmen kann.{% else %}Der Zeitraffer hat seinen eigenen Aufnahmeplan. Automatische Standbilder können ausgeschaltet bleiben.{% endif %}</p>
 <form class="pm-form" method="post" action="{{ url_for('growcam_timelapse_configure') }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
 <label class="pm-field"><span class="pm-label">Durchgang</span><select class="pm-select" name="batch_id"><option value="">— nicht zugeordnet —</option>{% for batch in batches %}<option value="{{ batch.id }}" {{ 'selected' if batch.id == camera.batch_id else '' }}>{{ batch.code }} · {{ batch.name }}{% if batch.status == 'archived' %} · archiviert{% endif %}</option>{% endfor %}</select></label>

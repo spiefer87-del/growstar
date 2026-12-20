@@ -159,7 +159,8 @@ def register(app):
             config = save_config({
                 **current,
                 "enabled": request.form.get("enabled") == "1",
-                "interval_sec": request.form.get("interval_sec"),
+                "auto_snapshots": request.form.get("auto_snapshots") == "1",
+                "interval_sec": request.form.get("interval_sec", current["interval_sec"]),
                 "tent_id": tent_id,
                 "live_width": request.form.get("live_width"),
                 "live_fps": request.form.get("live_fps"),
@@ -168,6 +169,7 @@ def register(app):
                 "plants.growcam_configured",
                 {
                     "enabled": config["enabled"],
+                    "auto_snapshots": config["auto_snapshots"],
                     "host": config["host"],
                     "port": config["port"],
                     "path": config["path"],

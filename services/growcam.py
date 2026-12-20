@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import select
 import shutil
 import subprocess
 import tempfile
@@ -17,6 +18,7 @@ import time
 from urllib.parse import quote
 import re
 
+from services.growcam_hub import hub_for, jpeg_frames, video_preview
 from services.grow_events import enqueue_event
 
 
@@ -35,6 +37,7 @@ DEFAULT_CONFIG = {
     "port": 554,
     "path": "/live/ch00_0",
     "username": "admin",
+    "auto_snapshots": False,
     "interval_sec": 60,
     "tent_id": "tent_1",
     "batch_id": None,
@@ -192,6 +195,7 @@ def _normalize_config(data, camera_id=PRIMARY_CAMERA_ID):
         data.get("camera_id") or camera_id
     )
     result["enabled"] = bool(data.get("enabled", False))
+    result["auto_snapshots"] = data.get("auto_snapshots") in (True, "1", "true", "on")
     result["name"] = str(data.get("name") or DEFAULT_CONFIG["name"]).strip()[:80]
 
     host = str(data.get("host") or "").strip()
@@ -541,12 +545,19 @@ def _camera_input(config):
         ], source
 
 
-def _camera_error(stderr, config, *, previous=None):
-    # FFmpeg can include the full URL in multiple lines. Only surface known errors.
+def _auth_reason(stderr):
     message = str(stderr or "").lower()
     if re.search(r"\b(?:401 unauthorized|403 forbidden|authorization failed|authentication failed)\b", message):
         code = re.search(r"\b(401|403)\b", message)
-        reason = code.group(1) if code else "auth"
+        return code.group(1) if code else "auth"
+    return None
+
+
+def _camera_error(stderr, config, *, previous=None):
+    # FFmpeg can include the full URL in multiple lines. Only surface known errors.
+    message = str(stderr or "").lower()
+    reason = _auth_reason(message)
+    if reason:
         if previous and previous["host"] != config["host"]:
             return "Die neue Kamera-IP hat die Anmeldung abgelehnt. Bitte den lokalen Zugang prüfen."
         _pause_camera(previous or config, reason)
@@ -771,7 +782,40 @@ def timelapse_schedule_snapshot(config=None, *, camera_id=None, now=None, last_a
     }
 
 
+def _source_key(config):
+    # Private in-memory identity. Never include it in statistics or logs.
+    fields = (*_ENDPOINT, "rtsp_password", "pause_id", "live_width", "live_fps", "tent_id")
+    return tuple(config.get(k) for k in fields)
+
+
+def _current_source(config):
+    current = _stream_config(config["camera_id"])
+    return bool(current and current.get("enabled") and not current.get("auth_paused")
+                and _source_key(current) == _source_key(config))
+
+
+def _check_source(config):
+    if not _current_source(config):
+        raise RuntimeError("Die Kamera wurde pausiert oder geändert.")
+
+
 def _read_frame(config, temp_name, *, previous=None):
+    hub = hub_for(config["camera_id"])
+
+    def validate():
+        if previous is None:
+            _check_source(config)
+        elif previous != _stream_config(config["camera_id"]):
+            raise RuntimeError("Die Kamera wurde während des Tests geändert.")
+
+    with hub.connection("test" if previous is not None else "snapshot", _source_key(config), validate) as jpeg:
+        if jpeg is not None:
+            Path(temp_name).write_bytes(jpeg)
+            return _image_dimensions(temp_name)
+        return _single_frame(config, temp_name, previous=previous)
+
+
+def _single_frame(config, temp_name, *, previous=None):
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg ist nicht installiert.")
@@ -862,6 +906,7 @@ def capture_snapshot(*, archive=False, camera_id=None):
         )
         os.close(fd)
         width, height = _read_frame(config, temp_name)
+        _check_source(config)
         os.chmod(temp_name, 0o640)
         os.replace(temp_name, latest_image_path(camera_id))
         temp_name = None
@@ -921,7 +966,8 @@ def camera_health_snapshot(*, now=None):
         grace = max(300, 3 * interval)
         age = max(0, now - (last_capture or _started_at))
         failures = int(status.get("consecutive_failures") or 0)
-        stale = bool(config.get("auth_paused")) or age > grace or failures >= 2
+        stale = bool(config.get("auth_paused") or
+                     (config.get("auto_snapshots") and (age > grace or failures >= 2)))
         plan = timelapse_schedule_snapshot(config, now=now)
         archive_expected = plan["state"] in {"running", "finishing"}
         archived = plan["last_archived_at"]
@@ -959,6 +1005,8 @@ def status_snapshot(camera_id=None):
     archive = timelapse_summary(batch_id, camera_id=camera_id)
     return {
         **status,
+        **hub_for(camera_id).stats(),
+        "auto_snapshots": bool(config.get("auto_snapshots")),
         "enabled": bool(config.get("enabled")),
         "configured": bool(config.get("host")),
         "name": config.get("name"),
@@ -1468,7 +1516,6 @@ def _recording_worker(config, batch_id, duration_sec):
     status = _status_for(camera_id)
     recording_lock = _recording_lock_for(camera_id)
     directory = recording_dir_path(camera_id) / f"batch_{int(batch_id)}"
-    directory.mkdir(parents=True, exist_ok=True)
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     output = directory / f"recording-{stamp}.mp4"
     temp_output = directory / f".recording-{stamp}.mp4"
@@ -1476,18 +1523,22 @@ def _recording_worker(config, batch_id, duration_sec):
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
             raise RuntimeError("FFmpeg ist nicht installiert.")
-        with _camera_input(config) as (inputs, source):
-            process = subprocess.run(
-                [
-                    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                    *inputs, "-t", str(duration_sec), "-map", "0:v:0", "-an",
-                    "-c:v", "copy", "-movflags", "+faststart", str(temp_output),
-                ],
-                stdin=source, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                text=True, errors="replace", timeout=duration_sec + 30, check=False,
-            )
-        if process.returncode != 0 or not temp_output.is_file() or temp_output.stat().st_size < 1024:
-            raise RuntimeError(_camera_error(process.stderr, config))
+        directory.mkdir(parents=True, exist_ok=True)
+        hub = hub_for(camera_id)
+        with hub.connection("video", _source_key(config), lambda: _check_source(config)):
+            with _camera_input(config) as (inputs, source), video_preview(hub) as preview:
+                process = subprocess.run(
+                    [
+                        ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                        *inputs, "-t", str(duration_sec), *_preview_args(config),
+                        "-t", str(duration_sec), "-map", "0:v:0", "-an",
+                        "-c:v", "copy", "-movflags", "+faststart", str(temp_output),
+                    ],
+                    stdin=source, stdout=preview, stderr=subprocess.PIPE,
+                    text=True, errors="replace", timeout=duration_sec + 30, check=False,
+                )
+            if process.returncode != 0 or not temp_output.is_file() or temp_output.stat().st_size < 1024:
+                raise RuntimeError(_camera_error(process.stderr, config))
         os.chmod(temp_output, 0o640)
         os.replace(temp_output, output)
         with _config_lock:
@@ -1604,76 +1655,89 @@ def start_video_recording(duration_sec, batch_id, *, camera_id=None):
     return {"success": True, "camera_id": camera_id, "batch_id": batch_id, "duration_sec": duration_sec}
 
 
+def _preview_args(config):
+    return ["-map", "0:v:0", "-an", "-sn", "-dn",
+            "-vf", f"fps={config['live_fps']},scale={config['live_width']}:-2",
+            "-q:v", "5", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1"]
+
+
+def _live_reader(config, hub, ffmpeg):
+    def validate():
+        _check_source(config)
+        if not hub.wanted():
+            raise InterruptedError()
+
+    with hub.connection("live", _source_key(config), validate), tempfile.TemporaryFile() as errors:
+        with _camera_input(config) as (inputs, source):
+            process = subprocess.Popen(
+                [ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", *inputs,
+                 *_preview_args(config)],
+                stdin=source, stdout=subprocess.PIPE, stderr=errors, bufsize=0,
+            )
+        last_frame = time.monotonic()
+        ended = False
+
+        def chunks():
+            nonlocal ended
+            while hub.wanted() and _current_source(config):
+                if time.monotonic() - last_frame > 15:
+                    raise RuntimeError("Die Kamera liefert kein aktuelles Livebild.")
+                if not select.select([process.stdout], [], [], 0.25)[0]:
+                    continue
+                chunk = process.stdout.read(65536)
+                if not chunk:
+                    ended = True
+                    return
+                yield chunk
+
+        try:
+            for frame in jpeg_frames(chunks()):
+                last_frame = time.monotonic()
+                hub.publish(frame)
+        finally:
+            process.stdout.close()
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+            # Classify stderr only after FFmpeg has exited, including on disconnect.
+            errors.seek(0)
+            stderr = errors.read(8192).decode("utf-8", "replace")
+            if ended or _auth_reason(stderr):
+                raise RuntimeError(_camera_error(stderr, config))
+
+
 def mjpeg_stream(camera_id=None):
     config = _stream_config(camera_id)
-    if config is None:
-        raise RuntimeError("GrowCam wurde nicht gefunden.")
-    camera_id = config["camera_id"]
-    status = _status_for(camera_id)
-    if not config.get("enabled") or not config.get("host"):
+    if not config or not config.get("enabled") or not config.get("host"):
         raise RuntimeError("GrowCam ist nicht aktiviert oder nicht konfiguriert.")
+    if config.get("auth_paused"):
+        raise RuntimeError(_pause_message(config))
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
         raise RuntimeError("FFmpeg ist nicht installiert.")
-    if config.get("auth_paused"):
-        raise RuntimeError(_pause_message(config))
-    errors = tempfile.TemporaryFile()
-    try:
-        with _camera_input(config) as (inputs, source):
-            process = subprocess.Popen(
-                [
-                    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error",
-                    *inputs, "-an", "-sn", "-dn",
-                    "-vf", f"fps={config['live_fps']},scale={config['live_width']}:-2",
-                    "-q:v", "5", "-f", "image2pipe", "-vcodec", "mjpeg", "pipe:1",
-                ],
-                stdin=source, stdout=subprocess.PIPE, stderr=errors, bufsize=0,
-            )
-    except Exception:
-        errors.close()
-        raise
-    with _config_lock:
-        status["live_clients"] += 1
-        status["live_error"] = None
-    buffer = b""
-    try:
-        while process.stdout:
-            chunk = process.stdout.read(65536)
-            if not chunk:
-                break
-            buffer += chunk
-            while True:
-                start = buffer.find(b"\xff\xd8")
-                end = buffer.find(b"\xff\xd9", start + 2) if start >= 0 else -1
-                if start < 0 or end < 0:
-                    if len(buffer) > 12_000_000:
-                        buffer = buffer[-2:]
-                    break
-                frame = buffer[start:end + 2]
-                buffer = buffer[end + 2:]
-                yield (
-                    b"--growcam\r\nContent-Type: image/jpeg\r\n"
-                    + f"Content-Length: {len(frame)}\r\n\r\n".encode("ascii")
-                    + frame + b"\r\n"
-                )
-        if process.poll() is None:
-            process.wait(timeout=2)
-        if process.poll() not in (None, 0):
-            errors.seek(0)
-            message = _camera_error(errors.read(8192).decode("utf-8", "replace"), config)
+    hub = hub_for(config["camera_id"])
+    status = _status_for(config["camera_id"])
+
+    def on_error(exc):
+        if not isinstance(exc, InterruptedError):
             with _config_lock:
-                status["live_error"] = message
+                status["live_error"] = str(exc) if isinstance(exc, RuntimeError) else "Livebild fehlgeschlagen."
+
+    with _config_lock:
+        status["live_error"] = None
+    frames = hub.frames(_source_key(config), lambda: _live_reader(config, hub, ffmpeg), on_error,
+                        lambda: _current_source(config))
+    try:
+        for frame in frames:
+            yield (b"--growcam\r\nContent-Type: image/jpeg\r\n"
+                   + f"Content-Length: {len(frame)}\r\n\r\n".encode("ascii")
+                   + frame + b"\r\n")
     finally:
-        errors.close()
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=2)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=2)
-        with _config_lock:
-            status["live_clients"] = max(0, status["live_clients"] - 1)
+        frames.close()
 
 
 def growcam_loop():
@@ -1688,11 +1752,12 @@ def growcam_loop():
             schedules.pop(stale_id, None)
         for config in cameras:
             camera_id = config["camera_id"]
-            if config.get("auth_paused"):
+            if (config.get("auth_paused") or not config.get("enabled")
+                    or not (config.get("auto_snapshots") or config.get("timelapse_enabled"))):
                 schedules.pop(camera_id, None)
                 continue
             current_key = (
-                config.get("enabled"), config.get("interval_sec"),
+                config.get("auto_snapshots"), config.get("interval_sec"),
                 config.get("timelapse_enabled"), config.get("timelapse_interval_sec"),
                 config.get("timelapse_start_at"), config.get("timelapse_end_at"),
                 config.get("batch_id"), config.get("host"),
@@ -1702,23 +1767,24 @@ def growcam_loop():
             })
             if current_key != schedule["key"]:
                 schedule.update({"key": current_key, "next_capture": 0.0, "last_archive_attempt": 0.0})
-            preview_due = monotonic_now >= schedule["next_capture"]
+            preview_due = config.get("auto_snapshots") and monotonic_now >= schedule["next_capture"]
             plan = timelapse_schedule_snapshot(config, now=wall_now)
             archive_due = bool(
                 plan["capture_due"]
                 and wall_now - schedule["last_archive_attempt"] >= 30
             )
-            if config.get("enabled") and config.get("host") and (preview_due or archive_due):
+            if config.get("host") and (preview_due or archive_due):
+                # Another camera may have blocked the loop while the plan was edited.
+                if config != public_config(camera_id):
+                    continue
                 if archive_due:
                     schedule["last_archive_attempt"] = wall_now
                 result = capture_snapshot(archive=bool(archive_due), camera_id=camera_id)
                 if not result.get("success"):
                     print(f"⚠️ GrowCam {camera_id} Aufnahme fehlgeschlagen:", result.get("error"))
                 finished = time.monotonic()
-                if preview_due:
+                if config.get("auto_snapshots"):
                     schedule["next_capture"] = finished + int(config.get("interval_sec") or 60)
-            elif not config.get("enabled"):
-                schedule["next_capture"] = 0.0
         time.sleep(1)
 
 

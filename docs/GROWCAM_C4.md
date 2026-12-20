@@ -15,8 +15,8 @@ wird weder die VIVOSUN-Cloud noch ein VIVOSUN-Kontokennwort benötigt.
    deaktivierter Kamera. Growstar verwirft das Testbild und übernimmt
    die eingegebenen Verbindungsdaten erst bei Erfolg. Ein leeres Kennwortfeld behält ein
    gespeichertes Kennwort. Zum Löschen den dafür vorgesehenen Haken setzen.
-4. Unter **Pflanzenmanagement → Kamera** bei Bedarf die automatischen
-   Standbilder wieder aktivieren.
+4. Unter **Medien → Kamera** die Kamera aktivieren. Für den Zeitraffer
+   genügt anschließend der Aufnahmeplan unter **Medien → Zeitraffer**.
 
 Lokale Kennwörter stehen im Klartext in der nur für das Dienstkonto
 lesbaren und schreibbaren `instance/growcam.json` (Dateimodus 0600).
@@ -61,19 +61,54 @@ Growstar führt keinen Werksreset aus und entsperrt keine Geräte.
 [Dokumentation zum Testgerät von GrowCam PC](https://nick2bad4u.github.io/growcam-pc/docs/growcam-c4-setup)
 und [Hinweise zur Wiederherstellung](https://nick2bad4u.github.io/growcam-pc/docs/troubleshooting).
 
-## Livestream
+## Kameraverwaltung ab 3.18.24
 
-Die GrowCam liefert HEVC, das Browser nicht zuverlässig direkt anzeigen.
-Growstar transkodiert den Stream deshalb nur während einer geöffneten
-Live-Ansicht in MJPEG. Wählbar sind bis zu den bestätigten 2560 × 1440 Pixeln
-und 15 Bildern pro Sekunde. Das beansprucht deutlich mehr CPU und Bandbreite;
-bei Fernzugriff sind 960 oder 1280 Pixel oft flüssiger. Mit **Standbild** wird
-die Live-Transkodierung für diesen Browser sofort beendet.
+Unter **Medien → Kamera** gilt jede Einstellung für die ausgewählte Kamera.
 
-Die Live-Frames laufen nur durch den Arbeitsspeicher und werden nicht
-gespeichert. Ein Klick auf das Livebild öffnet die Vollbildansicht. Dort lässt
-sich bis 500 Prozent zoomen und das vergrößerte Bild per Maus oder Touch
-verschieben.
+- **Kamera aktivieren** schaltet die Kamera für Livebild, Fotos, Videos und
+  Zeitraffer frei. Ein bereits gestartetes Video läuft bis zum Ende.
+- **Automatische Standbilder** ist bei neuen und bisherigen Kameras zunächst
+  aus. Das bisherige Intervall bleibt gespeichert. Nur bei eingeschalteter
+  Automatik prüft die Überwachung das Alter der regelmäßigen Standbilder.
+  Die Überwachung des Zeitraffers und der Anmeldepause bleibt aktiv.
+- **Live** startet auf Klick. Die Medienseite zeigt zuerst das letzte
+  gespeicherte Bild und dessen Aufnahmezeit. Bei **Standbild**, beim
+  Tabwechsel oder beim Verlassen der Seite endet die Wiedergabe. Die
+  Stationsansicht hat einen eigenen LIVE-Knopf. Nach einer Pause dort
+  **Live starten** wählen. Das Bild lässt sich im Vollbild vergrößern.
+
+Wenn beide Aufnahmepläne aus sind, startet Growstar im Leerlauf keine
+Kameraverbindung. Bei einer fälligen Zeitrafferaufnahme aktualisiert
+Growstar auch das letzte Bild. Gleichzeitig fällige Standbilder und
+Zeitrafferbilder benötigen nur eine Aufnahme.
+
+## Gemeinsamer Kamerazugriff
+
+Der einzelne Growstar-Worker koordiniert je Kamera-ID einen FFmpeg-Eingang.
+Alle Zuschauer erhalten daraus MJPEG. Ohne Zuschauer endet der Livezugriff
+nach etwa einer Sekunde. Nach Verbindungsende wartet Growstar vor einem
+neuen Zugriff mindestens zwei Sekunden. Starts verschiedener Kameras erfolgen
+leicht versetzt. Andere Anwendungen und separat angelegte Kamera-IDs haben
+eigene Verbindungen. Dieselbe Verbindung daher nur einmal einrichten.
+
+Während einer Liveübertragung oder Videoaufnahme übernimmt Growstar für Fotos
+und Zeitraffer ein höchstens zwei Sekunden altes Bild in Live-Auflösung.
+Ohne laufenden Stream öffnet Growstar für ein fälliges Bild kurz die Kamera
+in Originalauflösung. Für gleichmäßige Bildgrößen beim Zeitraffer die
+Live-Auflösung passend zur Kamera wählen. Eine niedrigere Live-Bildrate
+entlastet den Raspberry Pi. Ausschließlich das angeforderte Bild wird gespeichert.
+
+Ein manuelles Video nutzt denselben exklusiven Zugang und kopiert den
+Originalstream in die MP4-Datei. Zusätzlich erzeugt FFmpeg eine MJPEG-Vorschau.
+Der Wechsel zur Aufnahme und zurück kann das Livebild kurz unterbrechen.
+Vor einem Verbindungstest Livebild und Aufnahmen beenden. Der Test prüft
+die eingegebenen Einstellungen mit einem eigenen, frischen Bild.
+
+**Kameraverbindungen** zeigt den aktiven Eingang, Zuschauer, Starts,
+Fehler und für Aufnahmen übernommene Bilder seit dem Dienststart.
+Ein Versuch entspricht dem Start eines Kameraeingangs in Growstar.
+Die Kamera kann dabei mehrere RTSP-Nachrichten verarbeiten. Die Zahlen
+erfassen keine Zugriffe der VIVOSUN-App.
 
 Ist die aktivierte Kamera einer Station zugewiesen, zeigt deren Grow-Control-
 Dashboard neben dem Tag-/Nacht-Symbol automatisch einen `LIVE`-Kameraknopf.

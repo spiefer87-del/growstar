@@ -1,6 +1,12 @@
 {% extends "base.html" %}
 {% block title %}GrowCam – Growstar{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/plant-management.css') }}?v=3.16.36-camera3">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/plant-management.css') }}?v=3.16.36-camera3">
+<style>
+#growcam-frame.empty { min-height: 120px; }
+#growcam-interval[hidden], #growcam-placeholder[hidden] { display: none; }
+#growcam-placeholder strong { display: block; margin-bottom: .4rem; color: var(--pm-text); }
+</style>
+{% endblock %}
 {% block page %}
 <main class="pm-shell">
 <header class="pm-header">
@@ -44,22 +50,22 @@
         <div class="pm-card-head">
             <h2>Live-Kamera</h2>
             <div class="pm-actions">
-                <button id="growcam-live-button" class="pm-button primary" type="button" {{ 'disabled' if not camera.enabled or camera.auth_paused else '' }}>● Live</button>
-                <button id="growcam-still-button" class="pm-button" type="button">Standbild</button>
-                <span id="growcam-state" class="pm-status {{ '' if camera_status.image_available and not camera_status.last_error else 'inactive' }}">
-                    {% if camera.auth_paused %}Pausiert{% elif camera_status.capturing %}Aufnahme läuft{% elif camera_status.last_error %}Fehler{% elif camera_status.image_available %}Online{% elif camera.enabled %}Warte auf Aufnahme{% else %}Deaktiviert{% endif %}
+                <button id="growcam-live-button" class="pm-button" type="button" {{ 'disabled' if not camera.enabled or camera.auth_paused else '' }}>● Live</button>
+                <button id="growcam-still-button" class="pm-button primary" type="button">Standbild</button>
+                <span id="growcam-state" class="pm-status {{ 'inactive' if not camera.enabled or camera.auth_paused else '' }}">
+                    {% if camera.auth_paused %}Pausiert{% elif not camera.enabled %}Aus{% elif camera_status.capturing %}Aufnahme läuft{% elif camera_status.last_error %}Fehler{% else %}Bereit{% endif %}
                 </span>
             </div>
         </div>
         <div class="pm-card-body">
-            <div class="pm-growcam-frame {{ '' if camera_status.image_available or camera.enabled else 'empty' }}" id="growcam-frame" title="Für Vollbild auf das Bild tippen">
-                {% if camera.enabled and not camera.auth_paused %}
-                <img id="growcam-image" src="{{ url_for('growcam_live', camera_id=camera.camera_id) }}" alt="Livestream der VIVOSUN GrowCam C4">
-                {% elif camera_status.image_available %}
-                <img id="growcam-image" src="{{ url_for('growcam_image', camera_id=camera.camera_id, v=camera_status.image_version) }}" alt="Aktuelles Bild der VIVOSUN GrowCam C4">
-                {% else %}
-                <div id="growcam-placeholder">Nach dem Aktivieren erscheint hier der Livestream.</div>
+            <div class="pm-growcam-frame {{ '' if camera_status.image_available else 'empty' }}" id="growcam-frame" title="Für Vollbild auf das Bild tippen">
+                {% if camera_status.image_available %}
+                <img id="growcam-image" src="{{ url_for('growcam_image', camera_id=camera.camera_id, v=camera_status.image_version) }}" alt="Letzte Aufnahme der GrowCam">
                 {% endif %}
+                <div id="growcam-placeholder" {{ 'hidden' if camera_status.image_available else '' }}>
+                    <strong>Noch kein Standbild</strong>
+                    <span id="growcam-hint">{% if camera.auth_paused %}Der Kamerazugriff ist pausiert.{% elif camera.enabled %}Für das Livebild auf „Live“ tippen.{% else %}Aktiviere die Kamera unter „Kamera und Livebild“.{% endif %}</span>
+                </div>
                 <div class="pm-growcam-zoom" id="growcam-zoom" hidden>
                     <button type="button" data-zoom="out" aria-label="Verkleinern">−</button>
                     <span id="growcam-zoom-label">100 %</span>
@@ -75,6 +81,18 @@
                 <span><strong>Live-Proxy:</strong> {{ camera.live_width }} px · {{ camera.live_fps }} Bilder/s</span>
                 <span><strong>Letzte Aufnahme:</strong> <span id="growcam-captured">{% if camera_status.last_capture %}<time data-growcam-time="{{ camera_status.last_capture }}"></time>{% else %}noch keine{% endif %}</span></span>
             </div>
+            <details class="pm-help">
+                <summary style="cursor:pointer;padding:0.75rem 0">Kameraverbindungen · <span data-stat="rtsp_active">{{ camera_status.rtsp_active }}</span> aktiv</summary>
+                <div class="pm-growcam-meta">
+                    <span>Zuschauer <strong data-stat="live_clients">{{ camera_status.live_clients }}</strong></span>
+                    <span>Verbindungsversuche <strong data-stat="rtsp_attempts">{{ camera_status.rtsp_attempts }}</strong></span>
+                    <span>Fehler <strong data-stat="rtsp_errors">{{ camera_status.rtsp_errors }}</strong></span>
+                    <span>Übernommene Bilder <strong data-stat="shared_captures">{{ camera_status.shared_captures }}</strong></span>
+                </div>
+                <p>Nutzung · <strong id="growcam-mode">{{ {'live':'Livebild','video':'Video','test':'Verbindungstest','snapshot':'Einzelbild'}.get(camera_status.rtsp_mode, 'Keine') }}</strong></p>
+                <p>Letzter Verbindungsstart · <span id="growcam-last-start" data-growcam-time="{{ camera_status.rtsp_last_start or 0 }}"></span></p>
+                <p>Seit dem Dienststart. Ein Versuch entspricht einem RTSP-Start von Growstar. Alle Zuschauer teilen sich das Livebild.</p>
+            </details>
             <div id="growcam-error" class="pm-growcam-error" {{ 'hidden' if not camera_status.last_error else '' }}>{{ camera_status.last_error or '' }}</div>
         </div>
     </article>
@@ -96,17 +114,19 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
                 <div class="pm-growcam-options">
-                    <label class="pm-growcam-switch"><input type="checkbox" name="enabled" value="1" {{ 'checked' if camera.enabled else '' }} {{ 'disabled' if not has_permission('plants.edit') else '' }}><span>Kamera und automatische Standbilder aktivieren</span></label>
+                    <label class="pm-growcam-switch"><input type="checkbox" name="enabled" value="1" {{ 'checked' if camera.enabled else '' }} {{ 'disabled' if not has_permission('plants.edit') else '' }}><span>Kamera aktivieren</span></label>
+                    <label class="pm-growcam-switch"><input type="checkbox" name="auto_snapshots" value="1" {{ 'checked' if camera.auto_snapshots else '' }} {{ 'disabled' if not has_permission('plants.edit') else '' }}><span>Automatische Standbilder</span></label>
                 </div>
+                <p class="pm-help">Lass die Kamera für Zeitraffer, Livebild und manuelle Aufnahmen aktiviert. Diese Funktionen laufen auch ohne automatische Standbilder.</p>
                 <div class="pm-form-grid">
                     <label class="pm-field"><span class="pm-label">Station</span><select class="pm-select" name="tent_id" {{ 'disabled' if not has_permission('plants.edit') else '' }}>{% for tent in tents %}<option value="{{ tent.id }}" {{ 'selected' if tent.id == camera.tent_id else '' }}>{{ tent.name }} · {{ tent.id }}</option>{% endfor %}</select></label>
-                    <label class="pm-field"><span class="pm-label">Standbild aktualisieren</span><select class="pm-select" name="interval_sec" {{ 'disabled' if not has_permission('plants.edit') else '' }}>{% for seconds,label in [(15,'alle 15 Sekunden'),(30,'alle 30 Sekunden'),(60,'jede Minute'),(300,'alle 5 Minuten'),(900,'alle 15 Minuten')] %}<option value="{{ seconds }}" {{ 'selected' if camera.interval_sec == seconds else '' }}>{{ label }}</option>{% endfor %}</select></label>
+                    <label class="pm-field" id="growcam-interval" {{ 'hidden' if not camera.auto_snapshots else '' }}><span class="pm-label">Standbild aktualisieren</span><select class="pm-select" name="interval_sec" {{ 'disabled' if not has_permission('plants.edit') else '' }}>{% if camera.interval_sec not in [15,30,60,300,900] %}<option selected value="{{ camera.interval_sec }}">alle {{ camera.interval_sec }} Sekunden</option>{% endif %}{% for seconds,label in [(15,'alle 15 Sekunden'),(30,'alle 30 Sekunden'),(60,'jede Minute'),(300,'alle 5 Minuten'),(900,'alle 15 Minuten')] %}<option value="{{ seconds }}" {{ 'selected' if camera.interval_sec == seconds else '' }}>{{ label }}</option>{% endfor %}</select></label>
                 </div>
                 <div class="pm-form-grid">
                     <label class="pm-field"><span class="pm-label">Live-Auflösung</span><select class="pm-select" name="live_width" {{ 'disabled' if not has_permission('plants.edit') else '' }}>{% for width,label in [(640,'640 px · sparsam'),(960,'960 px · empfohlen'),(1280,'1280 px · hoch'),(1920,'1920 px · Full HD'),(2560,'2560 px · Kamera-Maximum')] %}<option value="{{ width }}" {{ 'selected' if camera.live_width == width else '' }}>{{ label }}</option>{% endfor %}</select></label>
                     <label class="pm-field"><span class="pm-label">Live-Bildrate</span><select class="pm-select" name="live_fps" {{ 'disabled' if not has_permission('plants.edit') else '' }}>{% for fps in [2,5,8,10,12,15] %}<option value="{{ fps }}" {{ 'selected' if camera.live_fps == fps else '' }}>{{ fps }} Bilder/s</option>{% endfor %}</select></label>
                 </div>
-                <span class="pm-help">2560 × 1440 bei 15 Bildern/s nutzt das bestätigte Kameramaximum, benötigt aber deutlich mehr CPU und Netzwerkbandbreite. Der Livestream wird nicht gespeichert.</span>
+                <span class="pm-help">2560 × 1440 bei 15 Bildern/s nutzt das bestätigte Kameramaximum, benötigt aber deutlich mehr CPU und Netzwerkbandbreite. Bei laufendem Livebild nutzen Zeitraffer und Fotos dessen Auflösung.</span>
                 {% if has_permission('plants.edit') %}<button class="pm-button primary" type="submit">Konfiguration speichern</button>{% endif %}
             </form>
         </div>
@@ -139,7 +159,10 @@
     const recordingState = document.getElementById("growcam-recording-state");
     let wasRecording = {{ camera_status.recording|tojson }};
     let imageVersion = {{ camera_status.image_version|tojson }};
-    let liveMode = {{ (camera.enabled and not camera.auth_paused)|tojson }};
+    let liveMode = false;
+    const auto = document.querySelector('[name="auto_snapshots"]');
+    const interval = document.getElementById("growcam-interval");
+    auto.addEventListener("change", () => { interval.hidden = !auto.checked; });
     let zoomScale = 1;
     let panX = 0;
     let panY = 0;
@@ -147,12 +170,12 @@
     let pointerX = 0;
     let pointerY = 0;
 
-    function timeText(value) { return value ? new Date(Number(value) * 1000).toLocaleString("de-DE") : "noch keine"; }
+    function timeText(value) { return Number(value) ? new Date(Number(value) * 1000).toLocaleString("de-DE") : "noch keine"; }
     function imageElement() {
         let image = document.getElementById("growcam-image");
         if (!image) {
             const placeholder = document.getElementById("growcam-placeholder");
-            if (placeholder) placeholder.remove();
+            if (placeholder) placeholder.hidden = true;
             image = document.createElement("img");
             image.id = "growcam-image";
             image.alt = "Bild der VIVOSUN GrowCam C4";
@@ -162,21 +185,41 @@
         return image;
     }
     function selectLive() {
+        if (liveMode || liveButton.disabled || document.hidden) return;
         liveMode = true; liveButton.classList.add("primary"); stillButton.classList.remove("primary");
-        imageElement().src = refreshedUrl(liveUrl, Date.now());
+        state.textContent = "Verbinde …";
+        const image = imageElement();
+        image.alt = "Livebild der GrowCam";
+        image.onerror = () => {
+            if (!liveMode) return;
+            selectStill();
+            error.hidden = false;
+            error.textContent = "Livebild nicht verfügbar. Bitte die Verbindung prüfen.";
+            refresh();
+        };
+        image.src = refreshedUrl(liveUrl, Date.now());
     }
     function selectStill() {
         liveMode = false; liveButton.classList.remove("primary"); stillButton.classList.add("primary");
-        imageElement().src = refreshedUrl(imageUrl, imageVersion || Date.now());
+        const image = document.getElementById("growcam-image");
+        if (image) { image.onerror = null; image.removeAttribute("src"); image.alt = "Letzte Aufnahme der GrowCam"; }
+        if (imageVersion) imageElement().src = refreshedUrl(imageUrl, imageVersion);
+        else {
+            image?.remove();
+            document.getElementById("growcam-placeholder").hidden = false;
+            frame.classList.add("empty");
+        }
+        state.textContent = liveButton.disabled ? "Inaktiv" : "Bereit";
     }
     function applyZoom() {
-        const image = imageElement();
+        const image = document.getElementById("growcam-image");
+        if (!image) return;
         image.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
         zoomLabel.textContent = `${Math.round(zoomScale * 100)} %`;
     }
     function resetZoom() { zoomScale = 1; panX = 0; panY = 0; applyZoom(); }
     async function openFullscreen(event) {
-        if (event.target.closest(".pm-growcam-zoom")) return;
+        if (frame.classList.contains("empty") || event.target.closest(".pm-growcam-zoom")) return;
         if (!document.fullscreenElement && frame.requestFullscreen) await frame.requestFullscreen();
     }
     frame.addEventListener("click", openFullscreen);
@@ -214,31 +257,49 @@
     stillButton.addEventListener("click", selectStill);
     document.querySelectorAll("[data-growcam-time]").forEach(item => item.textContent = timeText(item.dataset.growcamTime));
 
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden && liveMode) selectStill();
+        if (!document.hidden) refresh();
+    });
+    window.addEventListener("pagehide", () => { if (liveMode) selectStill(); });
+
     async function refresh() {
+        if (document.hidden) return;
         try {
             const response = await fetch(statusUrl, {cache: "no-store"});
             if (!response.ok) return;
             const payload = await response.json();
             const camera = payload.camera || {};
             liveButton.disabled = !camera.enabled || camera.auth_paused;
+            document.getElementById("growcam-hint").textContent = camera.auth_paused ? "Der Kamerazugriff ist pausiert." :
+                camera.enabled ? "Für das Livebild auf „Live“ tippen." : "Aktiviere die Kamera unter „Kamera und Livebild“.";
             const recovery = document.getElementById("growcam-recovery");
             if (recovery) recovery.hidden = !camera.auth_paused;
             const capture = document.getElementById("growcam-capture");
             if (capture) capture.disabled = liveButton.disabled;
             const record = document.getElementById("growcam-record");
             if (record) record.disabled = liveButton.disabled || camera.recording;
-            const online = camera.image_available && !camera.last_error;
-            state.classList.toggle("inactive", !online);
-            state.textContent = camera.auth_paused ? "Pausiert" : liveMode && camera.live_clients ? "Live" : camera.capturing ? "Aufnahme läuft" : camera.last_error ? "Fehler" : online ? "Online" : camera.enabled ? "Warte auf Aufnahme" : "Deaktiviert";
+            document.querySelectorAll("[data-stat]").forEach(el => { el.textContent = camera[el.dataset.stat] ?? 0; });
+            const modes = {live:"Livebild", video:"Video", test:"Verbindungstest", snapshot:"Einzelbild"};
+            document.getElementById("growcam-mode").textContent = modes[camera.rtsp_mode] || "Keine";
+            document.getElementById("growcam-last-start").textContent = timeText(camera.rtsp_last_start);
+            if (liveMode && (liveButton.disabled || camera.live_error)) selectStill();
+            state.classList.toggle("inactive", liveButton.disabled || Boolean(camera.last_error || camera.live_error));
+            state.textContent = camera.auth_paused ? "Pausiert" : !camera.enabled ? "Aus" :
+                liveMode ? (camera.live_clients ? "Live" : "Verbinde …") :
+                camera.capturing ? "Aufnahme läuft" : camera.last_error || camera.live_error ? "Fehler" : "Bereit";
             captured.textContent = timeText(camera.last_capture);
             resolution.textContent = camera.width ? `${camera.width}×${camera.height}` : "–";
             error.hidden = !camera.last_error && !camera.live_error;
             error.textContent = camera.live_error || camera.last_error || "";
             recordingState.classList.toggle("inactive", !camera.recording);
             recordingState.textContent = camera.recording ? "Aufnahme läuft" : camera.auth_paused ? "Pausiert" : "Bereit";
-            if (wasRecording && !camera.recording) window.location.reload();
+            if (wasRecording && !camera.recording && !liveMode) window.location.reload();
             wasRecording = Boolean(camera.recording);
-            if (!liveMode && camera.image_available && camera.image_version !== imageVersion) { imageVersion = camera.image_version; imageElement().src = refreshedUrl(imageUrl, imageVersion); }
+            if (camera.image_available && camera.image_version !== imageVersion) {
+                imageVersion = camera.image_version;
+                if (!liveMode) imageElement().src = refreshedUrl(imageUrl, imageVersion);
+            }
         } catch (_) { /* Der nächste Intervallabruf versucht es erneut. */ }
     }
     window.setInterval(refresh, 5000);

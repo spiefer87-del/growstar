@@ -42,7 +42,7 @@ def main():
         cam.LATEST_IMAGE = cam.CAMERA_DIR / "latest.jpg"
         cam.load_config()
         cam.save_config({"host": form["host"], "enabled": True})
-        cam.create_camera({"host": "192.168.10.3", "enabled": True, "tent_id": "tent_2"})
+        cam.create_camera({"auto_snapshots": True, "host": "192.168.10.3", "enabled": True, "tent_id": "tent_2"})
         assert client.post(url, data=form).status_code == 403
         assert not run.called
         permissions.append("hardware.configure")

@@ -18,10 +18,10 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         configs = [
-            {**growcam._normalize_config({"camera_id": "camera_1", "enabled": True,
+            {**growcam._normalize_config({"camera_id": "camera_1", "enabled": True, "auto_snapshots": True,
                 "host": "192.168.1.10", "tent_id": "tent_1", "batch_id": 1,
                 "timelapse_enabled": True}, "camera_1")},
-            {**growcam._normalize_config({"camera_id": "camera_2", "enabled": True,
+            {**growcam._normalize_config({"camera_id": "camera_2", "enabled": True, "auto_snapshots": True,
                 "host": "192.168.1.11", "tent_id": "tent_2",
                 "timelapse_enabled": False}, "camera_2")},
         ]
