@@ -5,9 +5,11 @@ from pathlib import Path
 import ast
 import math
 import threading
+import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 SENSORS_PATH = ROOT / "routes/sensors.py"
 
 

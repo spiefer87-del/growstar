@@ -34,6 +34,8 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
 .station-switch{margin-left:auto;min-width:128px;max-width:200px;min-height:43px;padding:8px 10px;border:1px solid #334155;border-radius:12px;background:var(--card);color:var(--text);font:inherit;font-weight:700;cursor:pointer}.topbar>div{min-width:0}
 @media(max-width:650px){body{padding:14px}.add-grid{grid-template-columns:1fr}.btn{width:100%}}
 @media(max-width:390px){.assignment-grid{grid-template-columns:1fr}}
+.duplicate-hint{padding:9px 10px;border-left:3px solid #e6ad42;background:rgba(230,173,66,.11);border-radius:8px;font-size:.81rem;line-height:1.45;overflow-wrap:anywhere}
+.duplicate-hint button{display:block;color:inherit;margin:7px 0 0;padding:7px 11px;background:transparent;border:1px solid currentColor}
 </style>
 {% endblock %}
 
@@ -85,10 +87,12 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
 (() => {
     const API = "/api/tents";
     const CAN_CONFIGURE = {{ has_permission('grow.configure')|tojson }};
+    const CAN_ASSIGN = {{ has_permission('hardware.configure')|tojson }};
     const CAN_LIVE = {{ (has_permission('grow.control') and has_permission('hardware.control'))|tojson }};
     const grid = document.getElementById("station-grid");
     let defaultTentId = "tent_1";
     let tentAssignments = new Map(), tentOptions = new Map(), tentFallbacks = new Map();
+    const duplicateSlots = new Map();
     let stationRows = [];
     const switcher = document.getElementById("station-switch");
     let selectedTentId = new URLSearchParams(location.search).get("tent_id") || "";
@@ -96,7 +100,13 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
     const esc = value => String(value ?? "").replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
     const sensorField = field => ["outside_temperature","water_temperature"].includes(field) ? "temperature" : field === "outside_humidity" ? "humidity" : field;
     const labelFor = field => ({temperature:"Innentemperatur",humidity:"Innenfeuchte",ppfd:"Helligkeit / PPFD",outside_temperature:"Außentemperatur",outside_humidity:"Außenfeuchte",water_temperature:"Wassertemperatur"}[field] || field);
-    function status(el,message,ok){el.textContent=message;el.className="sensor-status " + (ok ? "ok":"err")}
+    function status(el,message,ok){el.textContent=message;el.classList.toggle("ok",ok);el.classList.toggle("err",!ok)}
+    function conflictHint(tentId,field,role){
+        const hit=(duplicateSlots.get(tentId)||[]).find(d=>d.field===field&&d.role===role);
+        if(!hit)return "";
+        return `<div class="duplicate-hint">Doppelt belegt · auch bei ${esc(hit.others.join(", "))}
+            ${CAN_ASSIGN?`<button type="button" class="btn keep-slot" data-role="${role}">Hier behalten</button>`:""}</div>`;
+    }
     function zone(tentId,field,assignment){
         const options=tentOptions.get(tentId)?.[field]||[];
         const selected=assignment?.source_id||"";
@@ -112,12 +122,12 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
             +(secondary&&!fallbackAvailable?`<option value="${esc(secondary)}" selected>${esc(assignment.fallback.label||secondary)} · gespeichert</option>`:'')
             +options.filter(option=>option.source_id!==selected).map(option=>`<option value="${esc(option.source_id)}" ${option.source_id===secondary?'selected':''}>${esc(option.label||option.source_id)}</option>`).join("");
         const active=tentFallbacks.get(tentId)?.[field];
-        return `<div class="assignment-field"><label for="primary-${esc(field)}"><span>${labelFor(field)} · Primärsensor</span></label><select id="primary-${esc(field)}" class="assignment-select" data-tent-id="${esc(tentId)}" data-field="${field}" data-current="${esc(selected)}" ${CAN_CONFIGURE?'':'disabled'}>${choices}</select><label for="fallback-${esc(field)}"><span class="fallback-label">Fallback-Sensor</span></label><select id="fallback-${esc(field)}" class="fallback-select" data-tent-id="${esc(tentId)}" data-field="${field}" data-current="${esc(secondary)}" ${CAN_CONFIGURE&&selected?'':'disabled'}>${fallbackChoices}</select>${active?'<span class="fallback-indicator">● Fallback gerade aktiv</span>':''}</div>`;
+        return `<div class="assignment-field"><label for="primary-${esc(field)}"><span>${labelFor(field)} · Primärsensor</span></label><select id="primary-${esc(field)}" class="assignment-select" data-tent-id="${esc(tentId)}" data-field="${field}" data-current="${esc(selected)}" ${CAN_ASSIGN?'':'disabled'}>${choices}</select>${conflictHint(tentId,field,"primary")}<label for="fallback-${esc(field)}"><span class="fallback-label">Fallback-Sensor</span></label><select id="fallback-${esc(field)}" class="fallback-select" data-tent-id="${esc(tentId)}" data-field="${field}" data-current="${esc(secondary)}" ${CAN_ASSIGN&&selected?'':'disabled'}>${fallbackChoices}</select>${conflictHint(tentId,field,"fallback")}${active?'<span class="fallback-indicator">● Fallback gerade aktiv</span>':''}</div>`;
     }
     function assignmentPanel(t){
         if(!t.runtime_loaded)return '<div class="sensor-status">Zuordnung nach Neustart verfügbar.</div>';
         const a=tentAssignments.get(t.id)||{};
-        return `<section class="assignment-panel"><h3>Sensorzuordnung</h3><p>Primärsensor und optional einen anderen Fallback-Sensor pro Messwert wählen. Änderungen werden sofort gespeichert.</p><p class="fallback-help">Bei fehlenden oder älter als 120 Sekunden alten Messwerten übernimmt der Fallback. Der Primärsensor wird automatisch wieder bevorzugt, sobald er gültige Daten sendet.</p><div class="assignment-grid">${["temperature","humidity","ppfd","outside_temperature","outside_humidity","water_temperature"].map(field=>zone(t.id,field,a[field])).join("")}</div><div class="sensor-status js-sensor-status" aria-live="polite"></div></section>`;
+        return `<section class="assignment-panel"><h3>Sensorzuordnung</h3><p>Primärsensor und optional einen anderen Fallback-Sensor pro Messwert wählen. Jeder Messwert kann nur einmal vergeben werden. Beim Verschieben fragt Growstar nach.</p><p class="fallback-help">Bei fehlenden oder älter als 120 Sekunden alten Messwerten übernimmt der Fallback. Der Primärsensor wird automatisch wieder bevorzugt, sobald er gültige Daten sendet.</p><div class="assignment-grid">${["temperature","humidity","ppfd","outside_temperature","outside_humidity","water_temperature"].map(field=>zone(t.id,field,a[field])).join("")}</div><div class="sensor-status js-sensor-status" aria-live="polite"></div></section>`;
     }
 
     function mode(t){
@@ -216,6 +226,7 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
             if(!response.ok)return;
             const data=await response.json();
             if(data.success){
+                duplicateSlots.set(t.id,data.duplicates||[]);
                 tentAssignments.set(t.id,data.assignments||{});
                 tentOptions.set(t.id,data.options||{});
                 tentFallbacks.set(t.id,data.fallbacks||{});
@@ -223,11 +234,17 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
         }catch(error){console.error(error)}
     }
     function bindAssignments(){
+        grid.querySelectorAll(".keep-slot").forEach(button=>{
+            button.addEventListener("click",()=>{
+                const select=button.closest(".assignment-field").querySelector(button.dataset.role==="primary"?".assignment-select":".fallback-select");
+                saveAssignment(select,true);
+            });
+        });
         grid.querySelectorAll(".assignment-select,.fallback-select").forEach(select=>{
             select.addEventListener("change",()=>saveAssignment(select));
         });
     }
-    async function saveAssignment(select){
+    async function saveAssignment(select,keep=false){
         const tentId=select.dataset.tentId,field=select.dataset.field;
         const previous=select.dataset.current||"",id=select.value;
         const isFallback=select.classList.contains("fallback-select");
@@ -237,36 +254,57 @@ label{display:block;color:var(--muted);font-size:.78rem;margin:11px 0 5px}.name-
         const primaryId=isFallback?primary.value:id;
         const secondaryId=isFallback?id:(secondary.value===id?"":secondary.value);
         const feedback=select.closest(".assignment-panel").querySelector(".js-sensor-status");
-        if(!CAN_CONFIGURE||(!isFallback&&!id&&!["ppfd","outside_temperature","outside_humidity","water_temperature"].includes(field))){
+        if(!CAN_ASSIGN||(!isFallback&&!id&&!["ppfd","outside_temperature","outside_humidity","water_temperature"].includes(field))){
             select.value=previous;return;
         }
         if(isFallback&&(!primaryId||primaryId===id)){select.value=previous;status(feedback,"Bitte zuerst einen anderen Primärsensor wählen.",false);return}
         const option=(tentOptions.get(tentId)?.[field]||[]).find(item=>item.source_id===id);
-        if(id&&!option){select.value=previous;status(feedback,"Quelle nicht mehr verfügbar. Seite neu laden.",false);return}
+        if(id&&!option&&!keep){select.value=previous;status(feedback,"Quelle nicht mehr verfügbar. Seite neu laden.",false);return}
         const current=tentAssignments.get(tentId)?.[field]||{};
         const primaryOption=(tentOptions.get(tentId)?.[field]||[]).find(item=>item.source_id===primaryId);
         const fallbackOption=(tentOptions.get(tentId)?.[field]||[]).find(item=>item.source_id===secondaryId);
         const payload={[field]:primaryId?{source_id:primaryId,field:sensorField(field),label:primaryOption?.label||current.label||primaryId,
             ...(secondaryId?{fallback:{source_id:secondaryId,field:sensorField(field),label:fallbackOption?.label||current.fallback?.label||secondaryId}}:{})}:null};
-        select.disabled=true;status(feedback,"Speichere Zuordnung …",true);
+        if(keep){
+            delete payload[field];
+            payload.keep_slot=[field,isFallback?"fallback":"primary"];
+            payload.keep_source=duplicateSlots.get(tentId)?.find(entry=>
+                entry.field===field&&entry.role===payload.keep_slot[1])?.source_id;
+        }
+        const panel=select.closest(".assignment-panel");
+        const controls=[...panel.querySelectorAll("button,select")].filter(el=>!el.disabled);
+        controls.forEach(el=>el.disabled=true);
+        status(feedback,"Prüfe Zuordnung …",true);
         try{
-            const res=await fetch(`${API}/${encodeURIComponent(tentId)}/sensors/assignments`,{
-                method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
-            });
-            const data=await res.json().catch(()=>({}));
+            const send=async()=>{
+                const res=await fetch(`${API}/${encodeURIComponent(tentId)}/sensors/assignments`,{
+                    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)
+                });
+                return [res,await res.json().catch(()=>({}))];
+            };
+            let [res,data]=await send();
+            if(res.status===409&&data.moves?.length){
+                const message=data.moves.map(m=>`${m.label}\nBisher · ${m.previous}\nNeu · ${m.target}\n${m.effect}`).join("\n\n");
+                if(!window.confirm("Messwert bereits belegt\n\n"+message+"\n\nMit OK neu zuweisen?")){
+                    select.value=previous;
+                    status(feedback,"Abgebrochen. Die Belegung bleibt unverändert.",true);
+                    return;
+                }
+                payload.confirmed_moves=data.moves;
+                [res,data]=await send();
+            }
             if(!res.ok||!data.success)throw new Error(data.message||data.error||"Speichern fehlgeschlagen");
-            select.dataset.current=id;
-            await loadAssignments({id:tentId});
-            secondary.value=secondaryId;
-            secondary.dataset.current=secondaryId;
-            secondary.disabled=!CAN_CONFIGURE||!primaryId;
-            if(!isFallback&&id){for(const item of secondary.options)item.disabled=item.value===id;}
-            card.querySelector(".fallback-indicator")?.remove();
-            if(tentFallbacks.get(tentId)?.[field])secondary.insertAdjacentHTML("afterend",'<span class="fallback-indicator">● Fallback gerade aktiv</span>');
-            status(feedback,`${labelFor(field)} ${isFallback?'Fallback':'Primärsensor'} ${id?'zugewiesen':'entfernt'}.`,true);
+            tentAssignments.set(tentId,data.assignments);
+            duplicateSlots.set(tentId,data.duplicates||[]);
+            tentFallbacks.set(tentId,data.state?.sensor_fallbacks||{});
+            if(!panel.isConnected)return;
+            panel.querySelector(".assignment-grid").innerHTML=Array.from(panel.querySelectorAll(".assignment-select"),
+                el=>zone(tentId,el.dataset.field,data.assignments[el.dataset.field])).join("");
+            bindAssignments();
+            status(feedback,`${labelFor(field)} · ${isFallback?'Fallback':'Primärsensor'} ${id?'zugewiesen':'entfernt'}.`,true);
             refreshPreflights();
         }catch(error){select.value=previous;status(feedback,error.message,false)}
-        finally{select.disabled=!CAN_CONFIGURE||(isFallback&&!primary.value)}
+        finally{controls.forEach(el=>el.disabled=false)}
     }
 
     async function saveDst(input, cardEl){

@@ -21,6 +21,51 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
 @media(max-width:950px){.summary{grid-template-columns:repeat(3,minmax(0,1fr))}.station-totals{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:720px){.summary{grid-template-columns:repeat(2,minmax(0,1fr))}.station-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.device-row.header{display:none}.device-row{grid-template-columns:repeat(2,minmax(0,1fr));background:rgba(2,6,23,.24);border:0;border-radius:12px;padding:12px;margin-top:9px}.device-row>div:first-child{grid-column:1/-1}.right{text-align:left}.device-row .right::before{display:block;color:var(--energy-muted);font-size:.62rem;text-transform:uppercase;margin-bottom:2px}.device-row .power::before{content:"Aktuell"}.device-row .peak-power::before{content:"Max heute"}.device-row .today::before{content:"Heute"}.device-row .total-kwh::before{content:"Gesamt"}.device-row .cost-today::before{content:"€ Heute"}.device-row .cost-total::before{content:"€ Gesamt"}.stats-grid{grid-template-columns:1fr}}
 @media(max-width:480px){.energy-wrap{padding:15px}.summary,.station-totals{grid-template-columns:1fr 1fr}.summary-card:last-child{grid-column:1/-1}}
+.energy-wrap{--energy-card:var(--app-settings-panel-color,#1e293b);--energy-card2:var(--app-settings-input-color,var(--app-settings-panel-color,#111c31));--energy-text:var(--app-system-text-color,var(--app-settings-panel-ink,#e5e7eb));--energy-muted:color-mix(in srgb,var(--energy-text) 76%,transparent);color:var(--energy-text)}
+.energy-wrap .summary{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:14px}
+.energy-wrap .summary-card:last-child{grid-column:auto}
+.summary-card strong{font-size:clamp(1rem,4.1vw,1.24rem);overflow-wrap:anywhere}
+.period-box,.energy-fold{border-radius:16px;border:1px solid color-mix(in srgb,currentColor 14%,transparent);background:var(--energy-card);margin:14px 0;padding:16px;min-width:0}
+.period-head,#periodNav,.period-metrics,.period-tabs{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.period-head{flex-wrap:wrap;margin-bottom:14px}
+.period-head h2{font-size:1.04rem;margin:0}
+.period-box [hidden]{display:none!important}
+.period-box button,.period-box select,.period-box input{min-height:40px;min-width:0;border:1px solid color-mix(in srgb,currentColor 18%,transparent);border-radius:10px;padding:6px 10px;background:var(--energy-card2);font:inherit;font-weight:600;font-size:.84rem;color:var(--app-system-text-color,var(--app-settings-input-ink,var(--energy-text)));max-width:100%}
+.period-box button, .energy-fold summary, .period-box summary{cursor:pointer}
+.period-tabs{gap:4px}
+.period-tabs button{padding-inline:3px;flex:1}
+.period-box [aria-pressed=true],#periodCustom button{background:var(--app-button-color,#86efac);color:var(--app-button-ink,#052e16)}
+.period-box button:disabled{opacity:.42;cursor:default}
+#periodNav{margin:12px 0}
+#periodNav button{font-size:1.35rem;line-height:1;width:40px}
+#periodNav #periodDates{font-size:.86rem;background:transparent;color:inherit;width:auto;border:0;padding:3px;line-height:1.35}
+#periodCustom{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;margin:12px 0}
+#periodCustom label{min-width:0;font-size:.79rem}
+#periodCustom input{display:block;width:100%;margin-top:5px;color-scheme:dark}
+.period-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;padding:12px 0 6px;border-top:1px solid color-mix(in srgb,currentColor 14%,transparent)}
+.period-metrics span,#periodFeedback,#periodCoverage{font-size:.79rem;color:var(--energy-muted);line-height:1.5}
+.period-metrics strong{display:block;margin:4px 0;font-size:1.17rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#periodCoverage{margin:5px 0}
+.period-box summary{padding:10px 0 2px;font-size:.86rem;font-weight:700}
+.period-row{display:grid;grid-template-columns:5em 1fr 7.3em 5.3em;gap:8px;align-items:center;text-align:right;font-size:.82rem;padding:9px 0;font-variant-numeric:tabular-nums}
+.period-row span:first-child{text-align:left}
+.period-row i{background:color-mix(in srgb,currentColor 10%,transparent);height:7px;overflow:hidden;border-radius:4px}
+.period-row b{display:block;height:100%;background:var(--app-button-color,#4ade80)}
+.energy-fold>summary{font-size:1rem;font-weight:750;line-height:1.5}
+.energy-fold .section-title{margin:12px 0}
+.energy-fold .section-title h2{display:none}
+@media(max-width:800px){.energy-wrap .summary{grid-template-columns:1fr 1fr;gap:9px}.energy-wrap .summary-card{padding:13px}}
+@media(max-width:540px){
+.period-box,.energy-fold{padding:12px}
+#periodCustom{grid-template-columns:repeat(2,minmax(0,1fr))}
+#periodCustom button{grid-column:1/-1}
+.period-tabs button{font-size:clamp(.7rem,3.2vw,.82rem)}
+.period-metrics strong{font-size:1rem}
+.period-metrics span{font-size:.73rem}
+.period-row{grid-template-columns:4.7em 1fr auto auto;font-size:.74rem;gap:6px}
+.period-head select{width:100%}
+.energy-wrap .energy-top{margin-bottom:15px}
+}
 </style>
 {% endblock %}
 
@@ -37,7 +82,7 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
         <div class="top-actions">
             <span class="badge neutral" id="priceBadge">-- €/kWh</span>
             <span class="badge neutral" id="pollBadge">Poll --</span>
-            <span class="badge neutral" id="resetBadge">Reset --</span>
+            <span class="badge neutral" id="resetBadge">Tagesbeginn --</span>
             <a class="energy-link" href="/energie/settings">⚙️ Einstellungen</a>
         </div>
     </div>
@@ -47,18 +92,53 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
     <div class="summary" id="summary">
         <div class="summary-card"><span>Aktuelle Leistung</span><strong>-- W</strong></div>
         <div class="summary-card"><span>Heute</span><strong>-- kWh</strong></div>
-        <div class="summary-card"><span>Kosten heute</span><strong>-- €</strong></div>
-        <div class="summary-card"><span>Gesamt seit Reset</span><strong>-- kWh</strong></div>
-        <div class="summary-card"><span>Tagesmaximum</span><strong>-- W</strong></div>
-        <div class="summary-card"><span>Messpunkte</span><strong>--</strong></div>
+        <div class="summary-card"><span>Gesamtverbrauch</span><strong>-- kWh</strong></div>
+        <div class="summary-card"><span>Letzter Gesamt-Reset</span><strong>–</strong></div>
     </div>
 
+    <section class="period-box" aria-labelledby="periodHeading">
+        <header class="period-head">
+            <h2 id="periodHeading">Verbrauch im Zeitraum</h2>
+            <select id="periodScope" aria-label="Station für den Zeitraum"><option value="">Gesamtanlage</option></select>
+        </header>
+        <div class="period-tabs" role="group" aria-label="Zeitraum">
+            <button data-period="week" aria-pressed="true">Woche</button>
+            <button data-period="month" aria-pressed="false">Monat</button>
+            <button data-period="quarter" aria-pressed="false">Quartal</button>
+            <button data-period="year" aria-pressed="false">Jahr</button>
+            <button data-period="custom" aria-pressed="false" aria-label="Freier Zeitraum">Frei</button>
+        </div>
+        <form id="periodCustom" hidden>
+            <label>Von<input id="periodStart" type="date" required></label>
+            <label>Bis einschließlich<input id="periodEnd" type="date" required></label>
+            <button>Auswerten</button>
+        </form>
+        <div id="periodNav">
+            <button id="periodBack" aria-label="Vorheriger Zeitraum" disabled>‹</button>
+            <button id="periodDates" title="Zum aktuellen Zeitraum">Lade Verbrauch …</button>
+            <button id="periodNext" aria-label="Nächster Zeitraum" disabled>›</button>
+        </div>
+        <div id="periodFeedback" role="status"></div>
+        <div id="periodResults" hidden>
+            <div class="period-metrics" id="periodTotals"></div>
+            <div id="periodCoverage"></div>
+            <details id="periodDetails">
+                <summary id="periodBreakdown">Einzelwerte</summary>
+                <div id="periodRows"></div>
+            </details>
+        </div>
+    </section>
+    <details class="energy-fold">
+    <summary>Spitzenwerte und größte Verbraucher</summary>
     <div class="section-title">
         <h2>Statistik</h2>
         <p>Live-Verteilung plus persistente Tagespeaks. Der Maximalwert entspricht dem höchsten vom 30-Sekunden-Energiepoll erfassten Wert.</p>
     </div>
     <div class="stats-grid" id="statistics"><div class="empty">Lade Statistik…</div></div>
 
+    </details>
+    <details class="energy-fold">
+    <summary>Tagesauswertung nach Station</summary>
     <div class="section-title">
         <h2>Tagesauswertung</h2>
         <p>Verbrauch und gemessene Tagesmaxima nach Station.</p>
@@ -78,6 +158,9 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
         </article>
     </div>
 
+    </details>
+    <details class="energy-fold">
+    <summary>Geräteauswertung</summary>
     <div class="section-title">
         <h2>Geräteauswertung</h2>
         <p>Momentane Leistung und höchster heute erfasster Wattwert je Verbraucher.</p>
@@ -115,6 +198,7 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
         Sehr kurze elektrische Einschaltspitzen zwischen zwei Polls werden nicht als eigener Messpunkt erfasst.
     </div>
 
+    </details>
     <div class="diagram-launch">
         <div class="diagram-launch-copy">
             <strong>📊 Energie-Diagramme</strong>
@@ -123,11 +207,14 @@ h1{margin:0;font-size:clamp(1.55rem,4vw,2.1rem)}.sub{color:var(--energy-muted);f
         <a class="diagram-button" href="/energie/diagramme">Diagramme</a>
     </div>
 
+    <details class="energy-fold">
+    <summary>Grow-Stationen und Messpunkte</summary>
     <div class="section-title">
         <h2>Grow-Stationen</h2>
         <p>Jede Station besitzt eigene Tages- und Gesamt-Offsets. Der Shelly-Poll bleibt zentral und läuft unabhängig von dieser Seite.</p>
     </div>
     <div class="station-list" id="stations"><div class="empty">Lade Energie-Daten…</div></div>
+    </details>
 </div>
 
 <script>
@@ -170,9 +257,9 @@ async function refreshStationDeviceLabels(stations){
         }
     }));
 }
-const num = (value, digits=1) => Number.isFinite(Number(value)) ? Number(value).toFixed(digits) : '--';
+const num = (value, digits=1) => Number.isFinite(Number(value)) ? Number(value).toFixed(digits).replace('.',',') : '--';
 const ageText = ts => {
-    if(!ts) return 'noch kein Poll';
+    if(!ts) return 'ausstehend';
     const sec = Math.max(0, Date.now()/1000 - Number(ts));
     if(sec < 60) return `vor ${Math.round(sec)}s`;
     return `vor ${Math.round(sec/60)} min`;
@@ -195,15 +282,17 @@ const modeBadge = mode => {
     return `<span class="badge ${cls}">${esc(value.toUpperCase())}</span>`;
 };
 
+function controllerReset(s){
+    const ts=s.controller_reset_at || (s.last_total_reset_scope==='controller' ? s.last_total_reset_at : null);
+    return ts?new Date(ts*1000).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'medium'}):'Kein Zeitpunkt gespeichert';
+}
 function renderSummary(data){
     const t = data.totals || {};
     document.getElementById('summary').innerHTML = `
-        <div class="summary-card"><span>Aktuelle Leistung</span><strong>${num(t.power,1)} W</strong><small>Summe aller erreichbaren Messpunkte</small></div>
-        <div class="summary-card"><span>Heute</span><strong>${num(t.today,3)} kWh</strong><small>${data.settings?.current_day_started_at ? `Seit ${dateTimeText(data.settings.current_day_started_at)}` : 'Seit dem Tagesreset'}</small></div>
-        <div class="summary-card"><span>Kosten heute</span><strong>${num(t.cost_today,2)} €</strong><small>Mit dem aktuellen Controller-Strompreis</small></div>
-        <div class="summary-card"><span>Gesamt seit Reset</span><strong>${num(t.total,3)} kWh</strong><small>${data.settings?.last_total_reset_at ? `Reset ${dateTimeText(data.settings.last_total_reset_at)} · ` : ''}${num(t.cost_total,2)} € seit Gesamt-Reset</small></div>
-        <div class="summary-card"><span>Tagesmaximum</span><strong>${num(t.max_power_today,1)} W</strong><small>${t.max_power_today_ts ? `Erfasst ${timeText(t.max_power_today_ts)}` : 'Historie startet ab Phase 4M'}</small></div>
-        <div class="summary-card"><span>Messpunkte</span><strong>${Number(t.available_devices || 0)}/${Number(t.configured_devices || 0)}</strong><small>${(data.statistics || {}).station_count || 0} geladene Station(en)</small></div>`;
+        <div class="summary-card"><span>Aktuelle Leistung</span><strong>${num(t.power,1)} W</strong><small>${Number(t.available_devices||0)} von ${Number(t.configured_devices||0)} Messpunkten</small></div>
+        <div class="summary-card"><span>Heute</span><strong>${num(t.today,3)} kWh</strong><small>${num(t.cost_today,2)} € · seit ${minutesToClock(data.settings?.day_reset_min)} Uhr</small></div>
+        <div class="summary-card"><span>Gesamtverbrauch</span><strong>${num(t.total,3)} kWh</strong><small>${num(t.cost_total,2)} € zum aktuellen Preis</small></div>
+        <div class="summary-card"><span>Letzter Gesamt-Reset</span><strong style="font-size:1rem">${controllerReset(data.settings||{})}</strong><small>Gesamtanlage</small></div>`;
 }
 
 function consumerText(item, field, unit){
@@ -225,7 +314,9 @@ function peakText(item, labelPrefix=''){
 
 function renderStatistics(data){
     const stats = data.statistics || {};
+    const settings = data.settings || {};
     document.getElementById('statistics').innerHTML = `
+        <div class="stat-card"><span>Aktueller Energietag</span><strong>Seit ${dateTimeText(settings.current_day_started_at)}</strong><small>${stats.station_count||0} geladene Stationen</small></div>
         <div class="stat-card"><span>Tagesmaximum Gesamtanlage</span>${peakText(stats.max_power_today,'Gesamtanlage')}</div>
         <div class="stat-card"><span>Höchster Geräte-Peak heute</span>${peakText(stats.max_device_peak_today)}</div>
         <div class="stat-card"><span>Größter Verbraucher heute</span>${consumerText(stats.top_today,'today','kWh')}</div>
@@ -434,6 +525,109 @@ document.getElementById('stationFilter')?.addEventListener('change', () => {
 });
 
 
+const byId=id=>document.getElementById(id);
+const periodState={period:'week',anchor:'',request:0,stamp:0,signature:''};
+const fmtDate=iso=>iso.split('-').reverse().join('.');
+const money=(n,d=2)=>n==null?'–':Number(n).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+function drawPeriod(r){
+    periodState.result=r;
+    byId('periodBack').disabled=!r.previous;
+    byId('periodNext').disabled=!r.next;
+    byId('periodDates').textContent=fmtDate(r.start)+' – '+fmtDate(r.end);
+    for(const id of ['periodStart','periodEnd'])byId(id).max=r.today;
+    if(r.period!=='custom'){
+        byId('periodStart').value=r.start;
+        byId('periodEnd').value=r.end;
+    }
+    byId('periodFeedback').textContent=r.days?'':'Für diesen Zeitraum liegen keine Messwerte vor.';
+    byId('periodResults').hidden=!r.days;
+    const metric=(label,value)=>'<div><span>'+label+'</span><strong>'+value+'</strong></div>';
+    byId('periodTotals').innerHTML=metric('Verbrauch · kWh',money(r.kwh,3))+metric('Kosten · €',money(r.cost))+metric('Ø kWh / Tag',money(r.average,3));
+    const dayWord=n=>n===1?'Tag':'Tage';
+    const notes=[r.days+' von '+r.expected+(r.expected===1?' Tag':' Tagen')+' mit Daten',money(r.price,4).replace(/0{1,2}$/,'')+' €/kWh (aktuell)'];
+    if(r.estimated)notes.push(r.estimated+' '+dayWord(r.estimated)+' aus früheren Tagesständen geschätzt');
+    if(r.incomplete)notes.push(r.incomplete+' '+dayWord(r.incomplete)+' mit Messlücken');
+    if(r.expected>r.days)notes.push('Fehlende Tage sind im Mittelwert ausgenommen');
+    if(r.end===r.today)notes.push('Heute bis zum letzten Messpunkt');
+    byId('periodCoverage').textContent=notes.join(' · ');
+    byId('periodBreakdown').textContent=r.monthly?'Verbrauch pro Monat':'Verbrauch pro Tag';
+    const peak=Math.max(0,...r.series.map(g=>g.kwh||0));
+    const rows=r.series.map(g=>{
+        const label=r.monthly?fmtDate(g.label):fmtDate(g.label).slice(0,5);
+        const width=peak?100*(g.kwh||0)/peak:0;
+        return '<div class="period-row"><span>'+esc(label)+(g.partial&&g.days?' *':'')+'</span><i><b style="width:'+width+'%"></b></i><span>'+money(g.kwh,3)+' kWh</span><span>'+money(g.cost)+' €</span></div>';
+    });
+    if(r.series.some(g=>g.partial&&g.days))rows.push('<small>* Geschätzt oder unvollständig</small>');
+    byId('periodRows').innerHTML=rows.join('');
+}
+async function loadPeriod(background=false){
+    const sequence=++periodState.request;
+    const {period,anchor}=periodState;
+    const params=new URLSearchParams({period,station:byId('periodScope').value});
+    if(period==='custom'){
+        params.set('start',byId('periodStart').value);
+        params.set('end',byId('periodEnd').value);
+    }else if(anchor)params.set('anchor',anchor);
+    if(!background){
+        byId('periodResults').hidden=true;
+        byId('periodFeedback').textContent='Verbrauch wird geladen …';
+        byId('periodNext').disabled=byId('periodBack').disabled=true;
+        byId('periodDates').textContent='…';
+    }
+    periodState.stamp=Date.now();
+    try{
+        const res=await fetch('/api/energy/period?'+params,{cache:'no-store'});
+        const r=await res.json();
+        if(sequence!==periodState.request)return;
+        if(!res.ok||!r.success)throw Error(r.error||'Auswertung fehlgeschlagen.');
+        drawPeriod(r);
+    }catch(error){
+        if(sequence!==periodState.request)return;
+        byId('periodResults').hidden=true;
+        byId('periodFeedback').textContent=error.message;
+    }
+}
+function syncPeriod(data){
+    const scope=byId('periodScope');
+    const stations=data.stations||[];
+    const signature=JSON.stringify([stations.map(s=>[s.tent_id,s.name]),data.settings?.power_price,data.settings?.current_day]);
+    const changed=signature!==periodState.signature;
+    if(changed){
+        const previous=scope.value;
+        scope.replaceChildren(new Option('Gesamtanlage',''),...stations.map(s=>new Option(s.name,s.tent_id)));
+        if(stations.some(s=>s.tent_id===previous))scope.value=previous;
+        periodState.signature=signature;
+    }
+    if(changed || (periodState.period!=='custom' && Date.now()-periodState.stamp>=60000))loadPeriod(!changed);
+}
+document.querySelectorAll('[data-period]').forEach(button=>button.addEventListener('click',()=>{
+    periodState.period=button.dataset.period;
+    periodState.anchor='';
+    document.querySelectorAll('[data-period]').forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+    const custom=periodState.period==='custom';
+    byId('periodCustom').hidden=!custom;
+    byId('periodNav').hidden=custom;
+    if(custom&&!byId('periodStart').value){
+        ++periodState.request;
+        byId('periodFeedback').textContent='Bitte Start und Ende wählen.';
+        return;
+    }
+    loadPeriod();
+}));
+byId('periodCustom').addEventListener('submit',e=>{e.preventDefault();loadPeriod()});
+byId('periodCustom').addEventListener('input',()=>{
+    ++periodState.request;
+    byId('periodResults').hidden=true;
+    byId('periodFeedback').textContent='Für den neuen Zeitraum „Auswerten“ wählen.';
+});
+byId('periodScope').addEventListener('change',()=>loadPeriod());
+for(const [id,key] of [['periodBack','previous'],['periodNext','next'],['periodDates','']]){
+    byId(id).addEventListener('click',()=>{
+        periodState.anchor=key?periodState.result?.[key]||'':'';
+        loadPeriod();
+    });
+}
+
 async function refreshEnergy(){
     try{
         const response = await fetch('/api/energy/overview',{cache:'no-store'});
@@ -443,9 +637,10 @@ async function refreshEnergy(){
         document.getElementById('errorBox').innerHTML='';
         document.getElementById('priceBadge').textContent = `${num(data.settings?.power_price,2)} €/kWh`;
         document.getElementById('pollBadge').textContent = `Poll ${ageText(data.last_poll)}`;
-        document.getElementById('resetBadge').textContent = `Reset ${minutesToClock(data.settings?.day_reset_min)}`;
+        document.getElementById('resetBadge').textContent = `Tagesbeginn ${minutesToClock(data.settings?.day_reset_min)}`;
         await refreshStationDeviceLabels(data.stations || []);
         renderSummary(data);
+        syncPeriod(data);
         renderStatistics(data);
         fillStationFilter(data);
         renderEvaluations(data);

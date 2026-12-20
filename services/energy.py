@@ -18,6 +18,7 @@ from copy import deepcopy
 import requests
 
 import core.context as ctx
+from services import energy_periods
 from services.grow_events import enqueue_event
 
 from core.hardware_assignments import DEVICE_HARDWARE
@@ -159,6 +160,11 @@ def record_energy_total_reset(*, source, scope, now=None):
     """Persist the latest total-counter reset independently from day resets."""
     now_dt = _local_datetime(now)
     rt = get_default_runtime()
+    previous = rt.config.get("ENERGY_LAST_TOTAL_RESET_AT")
+    if previous and rt.config.get("ENERGY_LAST_TOTAL_RESET_SCOPE") == "controller":
+        rt.config["ENERGY_CONTROLLER_RESET_AT"] = previous
+    if scope == "controller":
+        rt.config["ENERGY_CONTROLLER_RESET_AT"] = int(now_dt.timestamp())
     rt.config["ENERGY_LAST_TOTAL_RESET_AT"] = int(now_dt.timestamp())
     rt.config["ENERGY_LAST_TOTAL_RESET_SOURCE"] = str(source or "unknown")[:40]
     rt.config["ENERGY_LAST_TOTAL_RESET_SCOPE"] = str(scope or "controller")[:120]
@@ -513,6 +519,7 @@ def _ensure_energy_history_schema():
                 ON energy_daily_peaks (day, scope)
                 """
             )
+            energy_periods.prepare(db, _configured_reset_min())
             db.commit()
             _HISTORY_SCHEMA_READY = True
         finally:
@@ -597,7 +604,9 @@ def record_energy_history(runtimes=None, *, now=None):
     runtimes = list(runtimes) if runtimes is not None else list_runtimes()
     runtimes = [rt for rt in runtimes if getattr(rt, "enabled", True)]
     now = int(time.time() if now is None else now)
-    day = energy_day_context(now=now)["day"]
+    context = energy_day_context(now=now)
+    day = context["day"]
+    snapshots = {}
     bucket_ts = now - (now % ENERGY_HISTORY_SAMPLE_SEC)
 
     station_rows = []
@@ -608,6 +617,7 @@ def record_energy_history(runtimes=None, *, now=None):
 
     for rt in runtimes:
         devices = get_runtime_energy_snapshot(rt)
+        snapshots[rt.tent_id] = devices
 
         station_power = 0.0
         station_today = 0.0
@@ -711,6 +721,8 @@ def record_energy_history(runtimes=None, *, now=None):
                 round(controller_today, 6),
             ),
         )
+
+        energy_periods.record(db, snapshots, context, now)
 
         # Tagespeaks bleiben genauer als der Verlauf: jeder Energie-Poll darf
         # den Maximalwert aktualisieren.
@@ -982,6 +994,39 @@ def _energy_totals(devices, price):
     }
 
 
+def _controller_reset_at(config):
+    if config.get("ENERGY_LAST_TOTAL_RESET_SCOPE") == "controller":
+        return config.get("ENERGY_LAST_TOTAL_RESET_AT")
+    if config.get("ENERGY_CONTROLLER_RESET_AT"):
+        return config["ENERGY_CONTROLLER_RESET_AT"]
+    # An older station reset could overwrite the single audit slot.
+    if not os.path.isfile(ENERGY_DB_FILE):
+        return None
+    db = None
+    try:
+        db = _energy_db_connect()
+        row = db.execute("""SELECT occurred_at FROM grow_events
+            WHERE category='energy' AND event_type='energy_total_reset'
+            AND source_id='controller' ORDER BY occurred_at DESC LIMIT 1""").fetchone()
+        return row[0] if row else None
+    except sqlite3.Error:
+        return None
+    finally:
+        if db is not None:
+            db.close()
+
+
+def get_period_report(period="week", *, now=None, **options):
+    timestamp = int(_local_datetime(now).timestamp())
+    settings = get_energy_settings(now=timestamp)
+    _ensure_energy_history_schema()
+    db = _energy_db_connect()
+    try:
+        return energy_periods.report(db, settings, period, now=timestamp, **options)
+    finally:
+        db.close()
+
+
 def get_energy_settings(*, now=None):
     """Controller-wide accounting settings intentionally live in tent_1 config."""
     rt = get_default_runtime()
@@ -996,6 +1041,7 @@ def get_energy_settings(*, now=None):
         "last_day_reset_at": rt.config.get("ENERGY_LAST_DAY_RESET_AT"),
         "last_day_reset_source": rt.config.get("ENERGY_LAST_DAY_RESET_SOURCE"),
         "last_day_reset_scope": rt.config.get("ENERGY_LAST_DAY_RESET_SCOPE"),
+        "controller_reset_at": _controller_reset_at(rt.config),
         "last_total_reset_at": rt.config.get("ENERGY_LAST_TOTAL_RESET_AT"),
         "last_total_reset_source": rt.config.get("ENERGY_LAST_TOTAL_RESET_SOURCE"),
         "last_total_reset_scope": rt.config.get("ENERGY_LAST_TOTAL_RESET_SCOPE"),

@@ -6,6 +6,7 @@ from core.runtime import get_default_runtime, get_runtime
 from services.energy import (
     build_energy_overview,
     get_energy_history,
+    get_period_report,
     get_energy_settings,
     get_runtime_energy_snapshot,
     record_energy_day_reset,
@@ -84,6 +85,17 @@ def register(app):
     @app.route("/api/energy/overview")
     def api_energy_overview():
         return jsonify(build_energy_overview())
+
+    @app.get("/api/energy/period")
+    def api_energy_period():
+        args = request.args
+        try:
+            return jsonify(get_period_report(
+                args.get("period", "week"), anchor=args.get("anchor"),
+                start=args.get("start"), end=args.get("end"), station=args.get("station"),
+            ))
+        except ValueError as exc:
+            return jsonify(success=False, error=str(exc)), 400
 
     @app.route("/api/energy/history")
     def api_energy_history():

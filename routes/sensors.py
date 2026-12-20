@@ -1,6 +1,7 @@
 # routes/sensors.py
 
 import math
+from services import sensor_moves
 
 from flask import jsonify, request
 
@@ -305,7 +306,7 @@ def _normalize_assignment(sensor_name, data):
     if not isinstance(data, dict):
         raise TypeError(f"{sensor_name} muss ein JSON-Objekt sein")
 
-    source_id = data.get("source_id")
+    source_id = str(data.get("source_id") or "").strip()
     field = data.get("field")
     label = data.get("label")
 
@@ -409,6 +410,7 @@ def _assignments_payload(runtime):
         "success": True,
         "tent_id": runtime.tent_id,
         "assignments": runtime.config.get("SENSOR_ASSIGNMENTS", {}),
+        "duplicates": sensor_moves.duplicates(runtime),
         "offsets": _offsets(runtime),
         "options": _sensor_options(),
         "sources": _sources_payload(),
@@ -481,43 +483,8 @@ def _save_assignments(runtime, data):
             raise ValueError(f"{key} muss endlich sein")
         new_offsets[key] = value
 
-    if any(
-        key in data
-        for key in (
-            "temperature",
-            "humidity",
-            "ppfd",
-            "outside_temperature",
-            "outside_humidity",
-            "water_temperature",
-        )
-    ):
-        runtime.config["SENSOR_ASSIGNMENTS"] = assignments
-
-    assignment_changed = any(
-        key in data
-        for key in (
-            "temperature",
-            "humidity",
-            "outside_temperature",
-            "outside_humidity",
-        )
-    )
-    if assignment_changed or new_offsets:
-        reset_vpd_control(
-            runtime=runtime,
-            reason=(
-                "Sensorzuweisung geändert"
-                if assignment_changed
-                else "Sensor-Offset geändert"
-            ),
-        )
-
-    for key, value in new_offsets.items():
-        runtime.config[key] = value
-
-    runtime.persist_config()
-    changed = apply_sensor_assignments(runtime=runtime)
+    from services.sensor_moves import commit
+    changed = commit(runtime, assignments, new_offsets, data, reset_vpd_control, apply_sensor_assignments)
 
     with runtime.state_lock:
         state_snapshot = dict(runtime.state.live_state)
@@ -530,6 +497,18 @@ def _save_assignments(runtime, data):
         "changed": changed,
         "state": state_snapshot,
     }
+
+
+def _post_assignments(runtime, data):
+    try:
+        with sensor_moves.LOCK:
+            result = _save_assignments(runtime, data)
+            result["duplicates"] = sensor_moves.duplicates(runtime)
+            return jsonify(result)
+    except sensor_moves.Conflict as exc:
+        return jsonify(success=False, error=str(exc), moves=exc.moves), 409
+    except (TypeError, ValueError) as exc:
+        return jsonify(success=False, error=str(exc)), 400
 
 
 def register(app):
@@ -549,10 +528,7 @@ def register(app):
     @app.post("/api/sensors/assignments")
     def save_sensor_assignments():
         data = request.get_json(silent=True) or {}
-        try:
-            return jsonify(_save_assignments(get_default_runtime(), data))
-        except (TypeError, ValueError) as exc:
-            return jsonify(success=False, error=str(exc)), 400
+        return _post_assignments(get_default_runtime(), data)
 
     @app.post("/api/sensors/apply")
     def apply_sensors():
@@ -582,10 +558,7 @@ def register(app):
             return jsonify(_assignments_payload(runtime))
 
         data = request.get_json(silent=True) or {}
-        try:
-            return jsonify(_save_assignments(runtime, data))
-        except (TypeError, ValueError) as exc:
-            return jsonify(success=False, error=str(exc)), 400
+        return _post_assignments(runtime, data)
 
     @app.post("/api/tents/<tent_id>/sensors/apply")
     def api_tent_sensors_apply(tent_id):

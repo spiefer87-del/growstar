@@ -54,10 +54,12 @@ function renderResetAudit(s){
     const scope=s.last_day_reset_scope==='controller'?'Gesamtanlage':(s.last_day_reset_scope||'--');
     document.getElementById('lastResetValue').textContent=dateTime(s.last_day_reset_at)||(s.last_day_reset?`${s.last_day_reset} · Uhrzeit nicht protokolliert`:'Noch nicht protokolliert');
     document.getElementById('lastResetMeta').textContent=`${source} · ${scope}`;
-    const totalSource={manual:'Manuell'}[s.last_total_reset_source]||'Bisher ohne Auslöser-Protokoll';
-    const totalScope=s.last_total_reset_scope==='controller'?'Gesamtanlage':(s.last_total_reset_scope||'--');
-    document.getElementById('lastTotalResetValue').textContent=dateTime(s.last_total_reset_at)||'Noch nicht protokolliert';
-    document.getElementById('lastTotalResetMeta').textContent=`${totalSource} · ${totalScope}`;
+    const lastController=s.controller_reset_at||(s.last_total_reset_scope==='controller'?s.last_total_reset_at:null);
+    document.getElementById('lastTotalResetValue').textContent=dateTime(lastController)||'Noch nicht protokolliert';
+    const lastPart=s.last_total_reset_at && s.last_total_reset_scope && s.last_total_reset_scope!=='controller';
+    document.getElementById('lastTotalResetMeta').textContent=lastPart
+        ? `Gesamtanlage · Letzter Teilreset ${s.last_total_reset_scope} am ${dateTime(s.last_total_reset_at)}`
+        : 'Alle Stationen und Geräte';
     document.getElementById('energyDayValue').textContent=dateTime(s.current_day_started_at)||'--';
     document.getElementById('energyDayMeta').textContent=`Abrechnungstag ${s.current_day||'--'} · ${s.timezone||'lokale Zeit'}`;
     document.getElementById('nextResetValue').textContent=dateTime(s.next_day_reset_at)||'--';

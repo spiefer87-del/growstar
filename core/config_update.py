@@ -175,7 +175,8 @@ def apply_config_patch(data, runtime=None):
         if key == "SENSOR_ASSIGNMENTS":
             if not isinstance(value, dict):
                 raise TypeError("SENSOR_ASSIGNMENTS muss ein JSON-Objekt sein")
-            working[key] = deepcopy(value)
+            if value != cfg.get(key, {}):
+                raise ValueError("Sensorzuordnungen bitte im Grow Station Setup ändern.")
             continue
 
         working[key] = _coerce_scalar(key, value)
