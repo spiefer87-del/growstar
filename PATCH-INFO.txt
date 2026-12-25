@@ -1,51 +1,40 @@
-Growstar 3.18.24 – Zentrale Kameraverwaltung
-Basis ist GitHub main von spiefer87-del/growstar, Version 3.18.23
-d3ff9354fff65d67f275da017cfd5d16370dbc72
+Growstar 3.18.25 – Zeitraffer und Bildarchiv
+Basis ist GitHub main von spiefer87-del/growstar, Version 3.18.24
+e67a0a72a439f16a7729ff3d70bd84a59a790eee
 
-Installation
+Installation von GitHub main
 
-1. ZIP entpacken und den Inhalt mit Ordnerstruktur in den Projektstamm
-   übernehmen. Änderungen auf GitHub im Branch main speichern. Die ZIP
-   selbst gehört nicht ins Repository.
-2. Laufende Videos und Exporte vorher abschließen. Beim Dienstneustart
-   pausiert Growstar kurz. Auf dem Raspberry Pi im Terminal ausführen.
+Laufende Videoaufnahmen und Exporte zuerst abschließen. Beim Neustart
+des Dienstes pausiert Growstar kurz. Die ZIP enthält die geänderten
+Dateien als zusätzliche Kopie. Nach der Übernahme in main reicht der Pull.
 
 cd ~/growstar &&
 git switch main &&
 git pull --ff-only origin main &&
-test -f core/releases/r_3_18_24_growcam_hub.py &&
-test -f services/growcam_hub.py &&
+test -f core/releases/r_3_18_25_growcam_archive.py &&
+test -f static/css/growcam-tools.css &&
 sudo systemctl restart growstar.service &&
 systemctl is-active growstar.service
 
-3. Der Dienst sollte „active“ melden. Seite neu laden und Version 3.18.24
-   im Menü prüfen. Bei einem Fehler die Meldung vor weiteren Schritten prüfen.
+Bei „active“ die Seite neu laden und Version 3.18.25 im Menü prüfen.
 
-Empfohlene Einstellungen für beide Kameras
-
-Medien → Kamera → Kamera und Livebild
-  Kamera aktivieren          an
-  Automatische Standbilder   aus (Voreinstellung auch nach diesem Update)
-  Live                       nach Bedarf
 Medien → Zeitraffer
-  Durchgang und Aufnahmeplan wie bisher. Der Zeitraffer hat einen eigenen
-  Schalter. Ein bisher ausgeschalteter Zeitraffer bleibt ausgeschaltet.
 
-Vorhandene Intervalle bleiben erhalten. Die Automatik kann pro Kamera
-jederzeit eingeschaltet werden. Manuelle Fotos, Zeitraffer und Videos
-bleiben verfügbar. Beim Öffnen der Kameraansicht siehst du die letzte
-Aufnahme oder einen Hinweis, wenn noch kein Bild vorliegt.
+1. Kamera und Durchgang im Bildarchiv wählen. Der Aufnahmeplan bleibt
+   beim Wechsel des Archivs unverändert.
+2. Unter „Video erstellen“ das Datum eingeben oder Heute, Letzte 7 Tage
+   oder Alle Bilder wählen. Bildzahl und ungefähre Videolänge prüfen.
+   „Bilder prüfen“ öffnet die passenden Bilder. „Zeitraum für Video
+   übernehmen“ bringt die Auswahl zurück zum Export.
+3. „Video jetzt erstellen“ startet einen neuen Export. Bereits erstellte
+   Videos ändern sich dadurch nicht. Die eingestellte Aufbewahrung gilt weiter.
+4. Zum Aufräumen „Bilder verwalten“ öffnen. Bei Bedarf nach Datum filtern,
+   einzelne Bilder markieren oder „Ganze Seite“ wählen. „Auswahl löschen“
+   zeigt eine Bestätigung. Dabei werden nur die markierten Originale und
+   Vorschauen endgültig gelöscht. Pro Seite sind bis zu 24 Bilder sichtbar.
+   Die Auswahl gilt für diese Seite und verfällt beim Seitenwechsel.
 
-Funktionsprüfung
-
-Im Abschnitt „Kameraverbindungen“ prüfen. Zwei geöffnete Livebilder
-derselben Kamera sollten nach wenigen Sekunden 2 Zuschauer und 1 aktive
-Verbindung zeigen. Beim nächsten Zeitrafferbild sollte „Übernommene Bilder“
-zunehmen. Nach „Standbild“ in beiden Ansichten endet der Livezugriff.
-Die Anzeige aktualisiert sich alle fünf Sekunden. Aufnahmen und Tests
-können ebenfalls kurz eine Verbindung belegen.
-
-Ein 401/403 stoppt weitere automatische Zugriffe wie bisher. Die Ursache
-einer früheren Sperre lässt sich aus dem Fehlercode allein nicht ermitteln.
-Weitere Hinweise stehen in docs/GROWCAM_C4.md. Keine Änderung der Firmware,
-der Zugangsdaten, der Sensoren oder der Growstar-Diensteinrichtung nötig.
+Unter „Aufnahmeplan“ eine früher eingegebene Startuhrzeit einmal prüfen.
+Falls sie in der alten Version nicht gespeichert wurde, erneut eintragen.
+Kamerazugänge, automatische Standbilder und die vorhandenen Archive
+benötigen keine Migration. Der Patch löscht bei der Installation keine Bilder.

@@ -148,3 +148,43 @@ Unter **Grow Control → Watchdog** wird für jede aktive Kamera die letzte
 Aufnahme und ein ausgefallener Zeitraffer angezeigt. Die Telegram-Regel
 **Kamera und Zeitraffer** sendet einen Alarm und nach neuen Bildern eine
 Entwarnung, wenn Telegram im Benachrichtigungs-Setup verbunden und aktiviert ist.
+
+## Bildarchiv und Export ab 3.18.25
+
+**Medien → Kamera** zeigt die Zahl der archivierten Bilder und den nächsten
+geplanten Termin. Über **Aufnahmeplan** oder **Bilder** öffnet sich die
+entsprechende Ansicht derselben Kamera. Die Einstellung zur automatischen
+Vorschau bleibt unabhängig vom Zeitraffer.
+
+**Aufnahmeplan** bestimmt weiterhin den Durchgang für neue Bilder. Eine
+Startuhrzeit legt den Takt fest. Bei 08:15 und stündlichem Intervall liegt
+die nächste Aufnahme nach 13:30 um 14:15 Uhr. Ein bereits vorhandener Plan
+mit festem Startzeitpunkt behält Vorrang. Die Auswahl unter **Durchgang im
+Archiv** gilt ausschließlich für die Ansicht, den Export und die Bildauswahl.
+
+### Zeitraum auswählen
+
+Unter **Video erstellen** gelten Start- und Endtag einschließlich. Für
+**Letzte 7 Tage** zählen heute und die sechs vorherigen Kalendertage. Eine
+leere Grenze lässt die jeweilige Seite offen. Ohne beide Grenzen werden alle
+Bilder des gewählten Durchgangs dieser Kamera berücksichtigt. Maßgeblich
+ist die lokale Zeit des Raspberry Pi anhand des Änderungszeitpunkts der
+Bilddateien. Beim Kopieren alter Archive die Zeitstempel erhalten.
+
+Growstar zeigt die Anzahl und die ungefähre Videolänge an. **Bilder prüfen**
+öffnet die Auswahl im Archiv. **Zeitraum für Video übernehmen** übernimmt
+den angewendeten Datumsfilter, unabhängig von den Löschmarkierungen.
+Für den Export sind mindestens zwei Bilder erforderlich. Beim Start stellt
+Growstar die chronologische Liste der Aufnahmen zusammen. Neue Aufnahmen
+bleiben für den nächsten Export verfügbar. Die Aufbewahrungsregeln für
+Videos gelten pro Durchgang weiter.
+
+### Markierte Bilder löschen
+
+Unter **Bilder verwalten** nach Datum filtern. Das Vorschaubild öffnet das
+Original. Über das Kästchen oder die Zeitangabe wird ein Bild markiert.
+**Ganze Seite** erfasst maximal 24 angezeigte Bilder. Die Auswahl gilt nur
+auf der aktuellen Seite. Nach **Auswahl löschen** Kamera und Anzahl prüfen.
+Eine Bestätigung entfernt die ausgewählten Bilder samt Vorschaudateien
+endgültig. Fertige Videos bleiben bestehen. Während eines Exports dieser
+Kamera ist das Löschen blockiert. Neue Bilder können weiter hinzukommen.

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Zeitraffer – Growstar{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/plant-management.css') }}?v=3.17.27-timelapse-schedule">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/plant-management.css') }}?v=3.18.25">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/growcam-tools.css') }}?v=3.18.25">{% endblock %}
 {% block page %}
 <main class="pm-shell">
 <header class="pm-header"><div class="pm-heading-wrap"><a class="pm-back" href="{{ url_for('plant_media_explorer') }}">←</a><div><h1 class="pm-title">🎞️ Zeitraffer</h1><div class="pm-subtitle">Archive und Videos getrennt nach Kamera, Zelt und Durchgang</div></div></div></header>
@@ -8,43 +9,142 @@
 {% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="pm-flashes">{% for category,message in messages %}<div class="pm-flash {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% endwith %}
 
 <nav class="pm-photo-scope" aria-label="Zeitrafferkamera auswählen">
-{% for item in cameras %}<a class="{{ 'active' if item.camera_id == camera.camera_id else '' }}" href="{{ url_for('growcam_timelapse_page', camera_id=item.camera_id) }}">📷 {{ item.name }} · {{ item.tent_id }} · {{ item.camera_id }}</a>{% endfor %}
+{% for item in cameras %}<a class="{{ 'active' if item.camera_id == camera.camera_id else '' }}" href="{{ url_for('growcam_timelapse_page', camera_id=item.camera_id) }}">📷 {{ item.name }}<span class="gc-camera-name">{{ item.tent_id }} · {{ item.camera_id }}</span></a>{% endfor %}
 </nav>
 
 <section class="pm-timelapse-toggle pm-card" aria-label="Zeitraffer-Aufnahmen">
-<div><strong>Zeitraffer-Aufnahmen</strong><span class="pm-status {{ '' if camera.timelapse_enabled else 'inactive' }}">{{ 'Aktiv' if camera.timelapse_enabled else 'Aus' }}</span></div>
-{% if has_permission('plants.edit') %}<form method="post" action="{{ url_for('growcam_timelapse_toggle') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}"><input type="hidden" name="enabled" value="{{ '0' if camera.timelapse_enabled else '1' }}"><button class="pm-button {{ '' if camera.timelapse_enabled else 'primary' }}" type="submit">{{ 'Aufnahmen ausschalten' if camera.timelapse_enabled else 'Aufnahmen einschalten' }}</button></form>{% endif %}
+<div><strong>Aufnahmen</strong><span class="pm-status {{ '' if camera.timelapse_enabled and camera.enabled and not camera.auth_paused else 'inactive' }}">{{ 'Aus' if not camera.timelapse_enabled else 'Pausiert' if camera.auth_paused or not camera.enabled else 'Beendet' if camera_status.timelapse_schedule.state == 'completed' else 'Aktiv' }}</span></div>
+{% if next_timelapse_capture and not camera.auth_paused %}<span class="pm-help">Nächstes Bild · {{ next_timelapse_capture }} Uhr</span>{% endif %}
+{% if has_permission('plants.edit') and not recording_camera.batch_id %}
+<a class="pm-button" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id, plan=1, _anchor='timelapse-plan') }}">Durchgang im Aufnahmeplan wählen</a>
+{% elif has_permission('plants.edit') %}<form method="post" action="{{ url_for('growcam_timelapse_toggle') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}"><input type="hidden" name="enabled" value="{{ '0' if camera.timelapse_enabled else '1' }}"><button class="pm-button {{ '' if camera.timelapse_enabled else 'primary' }}" type="submit">{{ 'Aufnahmen ausschalten' if camera.timelapse_enabled else 'Aufnahmen einschalten' }}</button></form>{% endif %}
 </section>
 
 <section class="pm-grid">
-<details id="timelapse-plan" name="timelapse-sections" class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if request.args.get('plan') == '1' else '' }}><summary class="pm-card-head"><h2>Aufnahmeplan</h2></summary><div class="pm-card-body">
+<details id="timelapse-plan" name="timelapse-sections" class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if request.args.get('plan') == '1' else '' }}><summary class="pm-card-head"><h2>Aufnahmeplan</h2><span class="pm-help">alle {{ camera.timelapse_interval_sec // 60 }} Min.</span></summary><div class="pm-card-body">
 <p class="pm-help">{% if camera.auth_paused %}Kamerazugriff pausiert. Bitte die Verbindung prüfen.{% elif not camera.enabled %}Aktiviere die Kamera unter Medien → Kamera, damit der Zeitraffer aufnehmen kann.{% else %}Der Zeitraffer hat seinen eigenen Aufnahmeplan. Automatische Standbilder können ausgeschaltet bleiben.{% endif %}</p>
 <form class="pm-form" method="post" action="{{ url_for('growcam_timelapse_configure') }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
-<label class="pm-field"><span class="pm-label">Durchgang</span><select class="pm-select" name="batch_id"><option value="">— nicht zugeordnet —</option>{% for batch in batches %}<option value="{{ batch.id }}" {{ 'selected' if batch.id == camera.batch_id else '' }}>{{ batch.code }} · {{ batch.name }}{% if batch.status == 'archived' %} · archiviert{% endif %}</option>{% endfor %}</select></label>
-<label class="pm-field"><span class="pm-label">Aufnahmeintervall</span><select class="pm-select" name="timelapse_interval_sec">{% for seconds,label in [(60,'jede Minute'),(300,'alle 5 Minuten'),(600,'alle 10 Minuten'),(900,'alle 15 Minuten'),(1800,'alle 30 Minuten'),(3600,'jede Stunde'),(21600,'alle 6 Stunden')] %}<option value="{{ seconds }}" {{ 'selected' if camera.timelapse_interval_sec == seconds else '' }}>{{ label }}</option>{% endfor %}</select></label>
-<label class="pm-field"><span class="pm-label">Start-Uhrzeit für den Aufnahmetakt</span><input class="pm-input" type="time" name="timelapse_start_time" value="{{ camera.timelapse_start_time or '' }}"><span class="pm-help">Beispiel: 08:15 und „jede Stunde“ ergibt Bilder jeweils um Minute 15. Ohne Uhrzeit bleibt der bisherige Abstand ab Aktivierung erhalten.</span></label>
-{% if next_timelapse_capture %}<div class="pm-help">Nächste geplante Zeitraffer-Aufnahme: {{ next_timelapse_capture }} Uhr (Ortszeit des Raspberry Pi).</div>{% endif %}
-<label class="pm-field"><span class="pm-label">Bilder behalten</span><select class="pm-select" name="retention_days">{% for days,label in [(30,'30 Tage'),(60,'60 Tage'),(120,'120 Tage'),(180,'180 Tage'),(365,'1 Jahr')] %}<option value="{{ days }}" {{ 'selected' if camera.retention_days == days else '' }}>{{ label }}</option>{% endfor %}</select></label>
+<label class="pm-field"><span class="pm-label">Durchgang</span><select class="pm-select" name="batch_id"><option value="">— nicht zugeordnet —</option>{% for batch in batches %}<option value="{{ batch.id }}" {{ 'selected' if batch.id == recording_camera.batch_id else '' }}>{{ batch.code }} · {{ batch.name }}{% if batch.status == 'archived' %} · archiviert{% endif %}</option>{% endfor %}</select></label>
+<label class="pm-field"><span class="pm-label">Aufnahmeintervall</span><select class="pm-select" name="timelapse_interval_sec">{% if camera.timelapse_interval_sec not in [60,300,600,900,1800,3600,21600] %}<option selected value="{{ camera.timelapse_interval_sec }}">{{ camera.timelapse_interval_sec }} Sekunden</option>{% endif %}{% for seconds,label in [(60,'jede Minute'),(300,'alle 5 Minuten'),(600,'alle 10 Minuten'),(900,'alle 15 Minuten'),(1800,'alle 30 Minuten'),(3600,'jede Stunde'),(21600,'alle 6 Stunden')] %}<option value="{{ seconds }}" {{ 'selected' if camera.timelapse_interval_sec == seconds else '' }}>{{ label }}</option>{% endfor %}</select></label>
+{% if recording_camera.timelapse_start_at is not none %}
+<p class="pm-help">Ein fester Zeitplan ist hinterlegt. Beginn <time data-growcam-time="{{ recording_camera.timelapse_start_at }}"></time>{% if recording_camera.timelapse_end_at %} · Ende <time data-growcam-time="{{ recording_camera.timelapse_end_at }}"></time>{% endif %}</p>
+{% else %}
+<label class="pm-field"><span class="pm-label">Start-Uhrzeit für den Aufnahmetakt</span><input class="pm-input" type="time" name="timelapse_start_time" value="{{ recording_camera.timelapse_start_time or '' }}"><span class="pm-help">Bei stündlicher Aufnahme mit 08:15 wird jeweils zur Minute 15 aufgenommen. Leer lassen für den Standardtakt.</span></label>
+{% endif %}
+{% if next_timelapse_capture and not camera.auth_paused %}<div class="pm-help">Nächste geplante Zeitraffer-Aufnahme: {{ next_timelapse_capture }} Uhr (Ortszeit des Raspberry Pi).</div>{% endif %}
+<label class="pm-field"><span class="pm-label">Bilder behalten</span><select class="pm-select" name="retention_days">{% if camera.retention_days not in [30,60,120,180,365] %}<option selected value="{{ camera.retention_days }}">{{ camera.retention_days }} Tage</option>{% endif %}{% for days,label in [(30,'30 Tage'),(60,'60 Tage'),(120,'120 Tage'),(180,'180 Tage'),(365,'1 Jahr')] %}<option value="{{ days }}" {{ 'selected' if camera.retention_days == days else '' }}>{{ label }}</option>{% endfor %}</select></label>
 <label class="pm-field"><span class="pm-label">Videos je Durchgang behalten</span><select class="pm-select" name="video_retention_count">{% for count,label in [(5,'5 Videos'),(10,'10 Videos'),(25,'25 Videos · empfohlen'),(50,'50 Videos'),(100,'100 Videos'),(0,'Unbegrenzt')] %}<option value="{{ count }}" {{ 'selected' if camera.video_retention_count == count else '' }}>{{ label }}</option>{% endfor %}</select></label>
 {% if has_permission('plants.edit') %}<button class="pm-button primary" type="submit">Zeitraffer-Einstellungen speichern</button>{% endif %}
 </form></div></details>
 
-<details id="timelapse-videos" name="timelapse-sections" class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if request.args.get('plan') != '1' and request.args.get('create') != '1' and not camera_status.timelapse_rendering and request.args.get('frames') != '1' and timelapse_frames.page <= 1 else '' }}><summary class="pm-card-head"><h2>Zeitraffer-Videos ansehen</h2></summary><div class="pm-card-body"><div class="pm-actions"><a class="pm-button" href="{{ url_for('plant_media_explorer', kind='videos') }}">Alle Videos</a></div>
+<div class="gc-summary pm-card pm-span-12">
+  <div><strong>Bildarchiv · {{ camera_status.timelapse.frame_count }} Bilder</strong>
+    <div class="pm-help">{% if frame_day_counts %}{{ (frame_day_counts|min).split('-')|reverse|join('.') }} – {{ (frame_day_counts|max).split('-')|reverse|join('.') }}{% elif not camera.batch_id %}Bitte zuerst einen Durchgang wählen.{% else %}Noch keine Aufnahmen{% endif %}</div>
+  </div>
+  {% if batches %}<form method="get" class="gc-scope" action="{{ url_for('growcam_timelapse_page') }}">
+    <input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
+    <label class="pm-field"><span class="pm-label">Durchgang im Archiv</span><select class="pm-select" name="batch_id" required>
+    {% if not camera.batch_id %}<option value="">Auswählen</option>{% endif %}
+    {% for batch in batches %}<option value="{{ batch.id }}" {{ 'selected' if camera.batch_id == batch.id else '' }}>{{ batch.code }} · {{ batch.name }}</option>{% endfor %}
+    </select></label><button class="pm-button" type="submit">Öffnen</button>
+  </form>{% endif %}
+  {% if camera.batch_id != recording_camera.batch_id %}<div class="pm-help">Du siehst einen anderen Durchgang. Der Aufnahmeplan bleibt unverändert.</div>{% endif %}
+</div>
+<details id="timelapse-videos" name="timelapse-sections" class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if request.args.get('plan') != '1' and request.args.get('create') != '1' and not camera_status.timelapse_rendering and request.args.get('frames') != '1' and timelapse_frames.page <= 1 else '' }}><summary class="pm-card-head"><h2>Fertige Videos</h2></summary><div class="pm-card-body"><div class="pm-actions"><a class="pm-button" href="{{ url_for('plant_media_explorer', kind='videos') }}">Alle Videos</a></div>
 {% if camera_status.timelapse.latest_video and camera.batch_id %}<div class="pm-help">Zuletzt erstellt: <time data-growcam-time="{{ camera_status.timelapse.latest_video_mtime }}"></time></div><video class="pm-growcam-video" controls preload="metadata"><source src="{{ url_for('growcam_timelapse_video', camera_id=camera.camera_id, batch_id=camera.batch_id, filename=camera_status.timelapse.latest_video) }}" type="video/mp4"></video><div class="pm-actions"><a class="pm-button primary" href="{{ url_for('growcam_timelapse_video', camera_id=camera.camera_id, batch_id=camera.batch_id, filename=camera_status.timelapse.latest_video, download=1) }}">⬇ Video herunterladen</a></div><div class="pm-timelapse-recent"><h3>Letzte Videos</h3>{% for video in recent_videos %}<a class="pm-timelapse-video-link" href="{{ url_for('growcam_timelapse_video', camera_id=camera.camera_id, batch_id=video.batch_id, filename=video.filename) }}" target="_blank" rel="noopener"><span class="pm-timelapse-video-icon" aria-hidden="true">▶</span><span class="pm-timelapse-video-label"><strong>Video {{ loop.index }} ansehen</strong><time data-growcam-time="{{ video.created_at }}"></time></span><span class="pm-timelapse-video-arrow" aria-hidden="true">↗</span></a>{% endfor %}</div>{% else %}<div class="pm-empty">Noch kein Zeitraffer-Video erstellt.</div>{% endif %}
 </div></details>
 
-<details id="video-create" name="timelapse-sections" class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if camera_status.timelapse_rendering or request.args.get('create') == '1' else '' }}><summary class="pm-card-head"><h2>Video erstellen</h2><span class="pm-status {{ '' if camera_status.timelapse.frame_count >= 2 else 'inactive' }}">{% if camera_status.timelapse_rendering %}Wird erstellt{% else %}{{ camera_status.timelapse.frame_count }} Bilder{% endif %}</span></summary><div class="pm-card-body">
+<details id="video-create" name="timelapse-sections" class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if request.args.get('create') == '1' or (camera_status.timelapse_rendering and not request.args.get('frames') and not request.args.get('plan')) else '' }}><summary class="pm-card-head"><h2>Video erstellen</h2><span id="gc-export-count" class="pm-status {{ '' if timelapse_frames.total >= 2 else 'inactive' }}">{% if camera_status.timelapse_rendering %}Wird erstellt{% else %}{{ timelapse_frames.total }} Bilder{% endif %}</span></summary><div class="pm-card-body">
 <section id="timelapse-progress" class="pm-timelapse-progress" aria-live="polite" {{ 'hidden' if not camera_status.timelapse_rendering else '' }}>
 <div class="pm-timelapse-progress-head"><span id="timelapse-progress-stage">{{ camera_status.timelapse_stage or 'Bilder werden vorbereitet' }}</span><strong id="timelapse-progress-percent">{{ camera_status.timelapse_progress or 0 }} %</strong></div>
 <div id="timelapse-progress-track" class="pm-timelapse-progress-track" role="progressbar" aria-label="Fortschritt der Zeitraffer-Erstellung" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ camera_status.timelapse_progress or 0 }}"><span id="timelapse-progress-bar" style="width:{{ camera_status.timelapse_progress or 0 }}%"></span></div>
 <div id="timelapse-progress-detail" class="pm-timelapse-progress-detail">{{ camera_status.timelapse_processed_frames or 0 }} von {{ camera_status.timelapse_total_frames or camera_status.timelapse.frame_count }} Bildern verarbeitet</div>
 </section>
 {% if camera_status.timelapse_error %}<div class="pm-growcam-error">{{ camera_status.timelapse_error }}</div>{% endif %}
-{% if has_permission('plants.edit') %}<form class="pm-form pm-growcam-render-form" method="post" action="{{ url_for('growcam_timelapse_create') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}"><div class="pm-timelapse-date-range"><label class="pm-field"><span class="pm-label">Bilder ab Datum</span><input id="timelapse-start-date" class="pm-input" type="date" name="start_date"></label><label class="pm-field"><span class="pm-label">Bilder bis Datum</span><input id="timelapse-end-date" class="pm-input" type="date" name="end_date"></label></div><div class="pm-help">Beide Tage zählen mit. Leer lassen: alle Bilder dieses Durchgangs; maßgeblich ist die Ortszeit des Raspberry Pi.</div><div id="timelapse-selected-count" class="pm-help" aria-live="polite"></div><label class="pm-field"><span class="pm-label">Video-Bildrate</span><select class="pm-select" name="video_fps">{% for fps in [5,10,15,20,25,30,50,60] %}<option value="{{ fps }}" {{ 'selected' if fps == 15 else '' }}>{{ fps }} Bilder/s</option>{% endfor %}</select></label><label class="pm-field"><span class="pm-label">Auflösung</span><select class="pm-select" name="video_width"><option value="2560">2560 px · Original</option><option value="1920" selected>1920 px · Full HD</option><option value="1280">1280 px · kompakt</option><option value="960">960 px · sehr kompakt</option></select></label><label class="pm-field"><span class="pm-label">Kompression</span><select class="pm-select" name="video_crf"><option value="18">Sehr hohe Qualität</option><option value="21">Hohe Qualität</option><option value="23" selected>Ausgewogen</option><option value="26">Kompakt</option><option value="28">Stark komprimiert</option><option value="32">Maximal komprimiert</option></select></label><button id="timelapse-create-submit" class="pm-button primary" type="submit" {{ 'disabled' if camera_status.timelapse.frame_count < 2 or camera_status.timelapse_rendering else '' }}>Video jetzt erstellen</button></form>{% endif %}
+{% if not camera.batch_id %}<p class="pm-help">Bitte zuerst einen Durchgang im Bildarchiv wählen.</p>
+{% elif not has_permission('plants.edit') %}<p class="pm-help">Für den Export fehlt die Bearbeitungsberechtigung.</p>
+{% else %}
+<form class="pm-form pm-growcam-render-form" method="post" action="{{ url_for('growcam_timelapse_create') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
+<input type="hidden" name="batch_id" value="{{ camera.batch_id }}">
+<div class="gc-presets">
+  <button class="pm-button" type="button" data-range="{{ today }}">Heute</button>
+  <button class="pm-button" type="button" data-range="{{ week_start }}">Letzte 7 Tage</button>
+  <button class="pm-button" type="button" data-range="">Alle Bilder</button>
+</div>
+<div class="pm-timelapse-date-range">
+<label class="pm-field"><span class="pm-label">Von</span><input id="timelapse-start-date" class="pm-input" type="date" name="start_date" value="{{ start_date }}"></label>
+<label class="pm-field"><span class="pm-label">Bis einschließlich</span><input id="timelapse-end-date" class="pm-input" type="date" name="end_date" value="{{ end_date }}"></label>
+</div>
+<div class="pm-help">Beide Tage zählen mit. Ein leeres Feld lässt die jeweilige Grenze offen. Es gilt die Ortszeit des Raspberry Pi.</div>
+<div class="gc-estimate"><strong id="timelapse-selected-count" aria-live="polite">{{ timelapse_frames.total }} Bilder</strong>
+<a id="gc-inspect" class="pm-button" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id, batch_id=camera.batch_id, frames=1, start_date=start_date, end_date=end_date, _anchor='timelapse-frames') }}">Bilder prüfen</a></div>
+<label class="pm-field"><span class="pm-label">Video-Bildrate</span><select class="pm-select" name="video_fps">{% for fps in [5,10,15,20,25,30,50,60] %}<option value="{{ fps }}" {{ 'selected' if fps == 15 else '' }}>{{ fps }} Bilder/s</option>{% endfor %}</select></label><details class="gc-quality"><summary>Auflösung und Kompression</summary><div class="pm-form-grid"><label class="pm-field"><span class="pm-label">Auflösung</span><select class="pm-select" name="video_width"><option value="2560">2560 px · Original</option><option value="1920" selected>1920 px · Full HD</option><option value="1280">1280 px · kompakt</option><option value="960">960 px · sehr kompakt</option></select></label><label class="pm-field"><span class="pm-label">Kompression</span><select class="pm-select" name="video_crf"><option value="18">Sehr hohe Qualität</option><option value="21">Hohe Qualität</option><option value="23" selected>Ausgewogen</option><option value="26">Kompakt</option><option value="28">Stark komprimiert</option><option value="32">Maximal komprimiert</option></select></label></div></details><button id="timelapse-create-submit" class="pm-button primary" type="submit" {{ 'disabled' if camera_status.timelapse.frame_count < 2 or camera_status.timelapse_rendering else '' }}>Video jetzt erstellen</button></form>{% endif %}
 </div></details>
 
-{% if camera.batch_id %}<details id="timelapse-frames" name="timelapse-sections" class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if timelapse_frames.page > 1 or request.args.get('frames') == '1' else '' }}><summary class="pm-card-head"><div><h2>Zeitrafferbilder ansehen</h2><div class="pm-help">{{ timelapse_frames.total }} Bilder · Seite {{ timelapse_frames.page }} von {{ timelapse_frames.pages or 1 }}</div></div></summary><div class="pm-card-body">{% if timelapse_frames["items"] %}<div class="pm-growcam-archive">{% for frame in timelapse_frames["items"] %}<article class="pm-growcam-archive-item"><a href="{{ url_for('growcam_timelapse_frame', camera_id=camera.camera_id, batch_id=camera.batch_id, filename=frame.filename) }}" target="_blank"><img src="{{ url_for('growcam_timelapse_frame', camera_id=camera.camera_id, batch_id=camera.batch_id, filename=frame.filename, thumbnail=1) }}" alt="Zeitrafferbild" loading="lazy"></a><div class="pm-growcam-archive-meta"><time data-growcam-time="{{ frame.captured_at }}"></time><span>{{ (frame.size_bytes / 1048576)|round(2) }} MB</span></div>{% if has_permission('plants.edit') %}<form method="post" action="{{ url_for('growcam_timelapse_frame_delete', batch_id=camera.batch_id, filename=frame.filename) }}" onsubmit="return confirm('Dieses Bild entfernen?');"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}"><input type="hidden" name="frame_page" value="{{ timelapse_frames.page }}"><button class="pm-button danger" type="submit">Entfernen</button></form>{% endif %}</article>{% endfor %}</div>{% else %}<div class="pm-empty">Noch keine Zeitrafferbilder vorhanden.</div>{% endif %}{% if timelapse_frames.pages > 1 %}<nav class="pm-growcam-pagination">{% if timelapse_frames.page > 1 %}<a class="pm-button" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id, batch_id=camera.batch_id, frame_page=timelapse_frames.page - 1, frames=1, _anchor='timelapse-frames') }}">← Neuere</a>{% endif %}{% if timelapse_frames.page < timelapse_frames.pages %}<a class="pm-button" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id, batch_id=camera.batch_id, frame_page=timelapse_frames.page + 1, frames=1, _anchor='timelapse-frames') }}">Ältere →</a>{% endif %}</nav>{% endif %}</div></details>{% endif %}
+{% if camera.batch_id %}
+<details id="timelapse-frames" name="timelapse-sections" class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if timelapse_frames.page > 1 or request.args.get('frames') == '1' else '' }}>
+<summary class="pm-card-head"><h2>Bilder verwalten</h2><span class="pm-help">{{ timelapse_frames.total }} Bilder · Seite {{ timelapse_frames.page }}/{{ timelapse_frames.pages or 1 }}</span></summary>
+<div class="pm-card-body">
+<form class="gc-filter" method="get" action="{{ url_for('growcam_timelapse_page', _anchor='timelapse-frames') }}">
+    <input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
+    <input type="hidden" name="batch_id" value="{{ camera.batch_id }}">
+    <input type="hidden" name="frames" value="1">
+    <label class="pm-field"><span class="pm-label">Von</span><input type="date" name="start_date" value="{{ start_date }}" class="pm-input"></label>
+    <label class="pm-field"><span class="pm-label">Bis einschließlich</span><input type="date" name="end_date" value="{{ end_date }}" class="pm-input"></label>
+    <button class="pm-button" type="submit">Filtern</button>
+    <a class="pm-button" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id, batch_id=camera.batch_id, frames=1, _anchor='timelapse-frames') }}">Alle Bilder</a>
+</form>
+{% if timelapse_frames["items"] %}
+{% if has_permission('plants.edit') %}
+<form id="gc-delete" method="post" action="{{ url_for('growcam_timelapse_frames_delete', batch_id=camera.batch_id) }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
+    <input type="hidden" name="frame_page" value="{{ timelapse_frames.page }}">
+    <input type="hidden" name="start_date" value="{{ start_date }}">
+    <input type="hidden" name="end_date" value="{{ end_date }}">
+    <input type="hidden" name="confirmed" value="0">
+    <div class="gc-bar">
+        <label><input id="gc-all" type="checkbox"> Ganze Seite</label>
+        <span id="gc-selection" aria-live="polite">0 markiert</span>
+        <button type="submit" class="pm-button danger" disabled>Auswahl löschen</button>
+    </div>
+    <noscript>Für die Mehrfachauswahl muss JavaScript aktiviert sein.</noscript>
+</form>
+{% endif %}
+<div class="pm-growcam-archive gc-archive">
+{% for frame in timelapse_frames["items"] %}
+    {% set date_label = frame.day.split('-')|reverse|join('.') %}
+    <article class="pm-growcam-archive-item">
+        <a href="{{ url_for('growcam_timelapse_frame', camera_id=camera.camera_id, batch_id=camera.batch_id, filename=frame.filename) }}" target="_blank" rel="noopener">
+            <img src="{{ url_for('growcam_timelapse_frame', camera_id=camera.camera_id, batch_id=camera.batch_id, filename=frame.filename, thumbnail=1) }}" alt="Bild vom {{ date_label }} um {{ frame.clock }} Uhr öffnen" loading="lazy">
+        </a>
+        <label class="gc-frame">
+            {% if has_permission('plants.edit') %}<input type="checkbox" name="filename" value="{{ frame.filename }}" form="gc-delete" data-bytes="{{ frame.size_bytes }}">{% endif %}
+            <span>{{ date_label }}<br><strong>{{ frame.clock }}</strong></span>
+        </label>
+    </article>
+{% endfor %}
+</div>
+{% if timelapse_frames.pages > 1 %}
+<nav class="pm-growcam-pagination" aria-label="Archivseiten">
+    {% for step, text in [(-1, '← Neuere'),(1, 'Ältere →')] %}
+    {% set target = timelapse_frames.page + step %}
+    {% if 1 <= target <= timelapse_frames.pages %}
+    <a class="pm-button" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id, batch_id=camera.batch_id, frame_page=target, frames=1, start_date=start_date, end_date=end_date, _anchor='timelapse-frames') }}">{{ text }}</a>
+    {% endif %}
+    {% endfor %}
+</nav>
+{% endif %}
+{% if has_permission('plants.edit') and timelapse_frames.total >= 2 %}
+<p><a class="pm-button" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id, batch_id=camera.batch_id, create=1, start_date=start_date, end_date=end_date, _anchor='video-create') }}">Zeitraum für Video übernehmen</a></p>
+{% endif %}
+{% else %}<div class="pm-empty">Keine Bilder im gewählten Zeitraum.</div>{% endif %}
+</div>
+</details>
+{% endif %}
 </section></main>
 {% endblock %}
 {% block scripts %}<script>
@@ -63,17 +163,85 @@ document.querySelectorAll('details[name="timelapse-sections"]').forEach(panel =>
     const endField = document.getElementById('timelapse-end-date');
     const count = document.getElementById('timelapse-selected-count');
     const submit = document.getElementById('timelapse-create-submit');
-    const rendering = {{ camera_status.timelapse_rendering|tojson }};
+    let rendering = {{ camera_status.timelapse_rendering|tojson }};
     if (!field || !endField || !count || !submit) return;
+    const fps = submit.form.elements.video_fps;
+    const inspect = document.getElementById('gc-inspect');
+    const archiveUrl = new URL(inspect.href);
     function updateCount() {
-        const validRange = !field.value || !endField.value || field.value <= endField.value;
-        const selected = Object.entries(dates).reduce((total,[day,amount]) => total + ((!field.value || day >= field.value) && (!endField.value || day <= endField.value) ? amount : 0),0);
-        count.textContent = validRange ? `${selected} Bilder für das Video ausgewählt` : 'Das Enddatum liegt vor dem Startdatum.';
-        submit.disabled = rendering || !validRange || selected < 2;
+        const valid = !field.validity.badInput && !endField.validity.badInput &&
+            (!field.value || !endField.value || field.value <= endField.value);
+        const selected = Object.entries(dates).reduce((total, [day, n]) =>
+            total + ((!field.value || day >= field.value) && (!endField.value || day <= endField.value) ? n : 0), 0);
+        const seconds = (selected / Number(fps.value)).toLocaleString('de-DE', {maximumFractionDigits:2});
+        count.textContent = !valid ? 'Bitte den Zeitraum prüfen. Das Ende darf nicht vor dem Beginn liegen.' :
+            selected < 2 ? selected + ' von mindestens 2 benötigten Bildern' :
+            selected + ' Bilder · ca. ' + seconds + ' s Video';
+        if (!rendering) {
+            const badge = document.getElementById("gc-export-count");
+            badge.textContent = valid ? selected + (selected === 1 ? ' Bild' : ' Bilder') : 'Datum prüfen';
+            badge.classList.toggle('inactive', !valid || selected < 2);
+        }
+        submit.disabled = rendering || !valid || selected < 2;
+        inspect.hidden = !valid || !selected;
+        archiveUrl.searchParams.set('start_date', field.value);
+        archiveUrl.searchParams.set('end_date', endField.value);
+        inspect.href = archiveUrl.href;
     }
-    field.addEventListener('input',updateCount);
-    endField.addEventListener('input',updateCount);
+    for (const button of document.querySelectorAll('[data-range]')) {
+        button.addEventListener('click', () => {
+            field.value = button.dataset.range;
+            endField.value = field.value ? {{ today|tojson }} : '';
+            updateCount();
+        });
+    }
+    window.addEventListener('growcam-render-ended', () => { rendering = false; updateCount(); });
+    submit.form.addEventListener('input', updateCount);
+    submit.form.addEventListener('change', updateCount);
     updateCount();
+})();
+(() => {
+    const filter = document.querySelector('.gc-filter');
+    if (filter) {
+        const {start_date: start, end_date: end} = filter.elements;
+        const validate = () => end.setCustomValidity(start.value && end.value && start.value > end.value ?
+            'Das Ende liegt vor dem Beginn.' : '');
+        filter.addEventListener('input', validate);
+    }
+    const form = document.getElementById('gc-delete');
+    if (!form) return;
+    const all = document.getElementById('gc-all');
+    const items = Array.from(document.querySelectorAll('input[form="gc-delete"]'));
+    const button = form.querySelector('button[type="submit"]');
+    const message = document.getElementById('gc-selection');
+    function syncSelection() {
+        const checked = items.filter(item => item.checked);
+        all.indeterminate = checked.length > 0 && checked.length < items.length;
+        all.checked = checked.length === items.length;
+        button.disabled = !checked.length;
+        const mb = checked.reduce((sum, item) => sum + Number(item.dataset.bytes), 0) / 1048576;
+        message.textContent = checked.length + ' markiert' + (checked.length ? ' · ' + mb.toFixed(1).replace('.', ',') + ' MB' : '');
+        items.forEach(item => item.closest('article').classList.toggle('gc-selected', item.checked));
+        return checked.length;
+    }
+    all.addEventListener('change', () => {
+        items.forEach(item => item.checked = all.checked);
+        syncSelection();
+    });
+    items.forEach(item => item.addEventListener('change', syncSelection));
+    form.addEventListener('submit', event => {
+        const n = syncSelection();
+        const scope = {{ (camera.name ~ ' · ' ~ camera.camera_id ~ ' · Durchgang ' ~ camera.batch_id)|tojson }};
+        const question = n === 1 ? 'Das markierte Bild endgültig löschen?' : n + ' markierte Bilder endgültig löschen?';
+        if (!n || !confirm(scope + '\n' + question + '\nFertige Videos bleiben erhalten.')) {
+            event.preventDefault();
+            return;
+        }
+        form.elements.confirmed.value = '1';
+        button.disabled = true;
+    });
+    window.addEventListener('pageshow', syncSelection);
+    syncSelection();
 })();
 (() => {
     const statusUrl = {{ url_for('growcam_status_api', camera_id=camera.camera_id)|tojson }};
@@ -115,7 +283,15 @@ document.querySelectorAll('details[name="timelapse-sections"]').forEach(panel =>
                 return;
             }
             if(wasRendering){
-                window.setTimeout(()=>window.location.reload(),1200);
+                window.dispatchEvent(new Event('growcam-render-ended'));
+                if (document.getElementById("video-create").open && !camera.timelapse_error) {
+                    const url = new URL(location.href);
+                    url.searchParams.delete('create');
+                    url.hash = 'timelapse-videos';
+                    window.setTimeout(() => {
+                        if (document.getElementById("video-create").open) location.replace(url.href);
+                    }, 800);
+                }
             }
         } catch(error) {
             box.hidden = false;

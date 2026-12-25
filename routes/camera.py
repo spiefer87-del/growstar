@@ -1,6 +1,7 @@
 """Weboberfläche und API für lokale GrowCam-Snapshots."""
 
 import shutil
+import datetime
 from pathlib import Path
 
 from flask import (
@@ -31,6 +32,8 @@ from services.growcam import (
     create_camera,
     delete_recording,
     delete_timelapse_frame,
+    delete_timelapse_frames,
+    frame_date_range,
     delete_timelapse_video,
     growcam_storage_summary,
     latest_image_path,
@@ -51,7 +54,6 @@ from services.growcam import (
     status_snapshot,
     start_timelapse_render,
     start_video_recording,
-    timelapse_frame_days,
     timelapse_download_filename,
     timelapse_summary,
 )
@@ -96,6 +98,7 @@ def register(app):
             camera=camera,
             cameras=list_public_configs(),
             camera_status=camera_status,
+            next_timelapse_capture=next_timelapse_capture_label(camera),
             tents=tent_manager.list_tents(),
             batches=list_batches(),
             camera_recordings=list_recordings(
@@ -108,26 +111,32 @@ def register(app):
         camera = selected_camera()
         camera_id = camera["camera_id"]
         camera_status = status_snapshot(camera_id)
-        requested_batch_id = request.args.get("batch_id", type=int)
-        if requested_batch_id and get_batch(requested_batch_id):
-            camera["batch_id"] = requested_batch_id
-            camera_status["batch_id"] = requested_batch_id
-            camera_status["timelapse"] = timelapse_summary(
-                requested_batch_id, camera_id=camera_id
-            )
-        frame_page = request.args.get("frame_page", default=1, type=int)
+        recording_camera = dict(camera)
+        if request.args.get("batch_id"):
+            batch_id = request.args.get("batch_id", type=int)
+            if not batch_id or (batch_id != camera.get("batch_id") and not get_batch(batch_id)):
+                abort(404)
+            camera["batch_id"] = batch_id
+            camera_status["batch_id"] = batch_id
+            camera_status["timelapse"] = timelapse_summary(batch_id, camera_id=camera_id)
+        try:
+            start, end = frame_date_range(request.args.get("start_date"), request.args.get("end_date"))
+        except ValueError as exc:
+            abort(400, description=str(exc))
+        frames = list_timelapse_frames(
+            camera.get("batch_id"), camera_id=camera_id,
+            page=request.args.get("frame_page", default=1, type=int), start_date=start, end_date=end,
+        )
         return render_template(
             "plants/timelapse.html",
-            camera=camera,
-            cameras=list_public_configs(),
-            camera_status=camera_status,
-            batches=list_batches(include_archived=True),
-            timelapse_frames=list_timelapse_frames(
-                camera.get("batch_id"), camera_id=camera_id, page=frame_page
-            ),
-            frame_day_counts=timelapse_frame_days(camera.get("batch_id"), camera_id=camera_id),
+            camera=camera, recording_camera=recording_camera,
+            cameras=list_public_configs(), camera_status=camera_status,
+            batches=list_batches(include_archived=True), timelapse_frames=frames,
+            frame_day_counts=frames["day_counts"], start_date=start, end_date=end,
+            today=datetime.date.today().isoformat(),
+            week_start=(datetime.date.today() - datetime.timedelta(days=6)).isoformat(),
             recent_videos=list_timelapse_videos(camera.get("batch_id"), camera_id=camera_id, per_page=6)["items"] if camera.get("batch_id") else [],
-            next_timelapse_capture=next_timelapse_capture_label(camera),
+            next_timelapse_capture=next_timelapse_capture_label(recording_camera),
         )
 
     @app.post("/pflanzenmanagement/zeitraffer/aktivieren")
@@ -201,7 +210,7 @@ def register(app):
                 "batch_id": batch_id,
                 "timelapse_enabled": current["timelapse_enabled"],
                 "timelapse_interval_sec": request.form.get("timelapse_interval_sec"),
-                "timelapse_start_time": request.form.get("timelapse_start_time"),
+                "timelapse_start_time": request.form.get("timelapse_start_time", current.get("timelapse_start_time")),
                 "retention_days": request.form.get("retention_days"),
                 "video_retention_count": request.form.get("video_retention_count"),
             }, camera_id=camera_id)
@@ -443,27 +452,38 @@ def register(app):
     def growcam_timelapse_create():
         camera = selected_camera()
         camera_id = camera["camera_id"]
+        batch_id = request.form.get("batch_id", type=int) if "batch_id" in request.form else camera.get("batch_id")
+        if not batch_id or (batch_id != camera.get("batch_id") and not get_batch(batch_id)):
+            abort(400, description="Ungültiger Durchgang.")
+        try:
+            start, end = frame_date_range(request.form.get("start_date"), request.form.get("end_date"))
+        except ValueError as exc:
+            flash(str(exc), "error")
+            return redirect(url_for("growcam_timelapse_page", camera_id=camera_id,
+                                    batch_id=batch_id, create=1, _anchor="video-create"))
         result = start_timelapse_render({
             "video_fps": request.form.get("video_fps"),
             "video_width": request.form.get("video_width"),
             "video_crf": request.form.get("video_crf"),
-            "start_date": request.form.get("start_date"),
-            "end_date": request.form.get("end_date"),
-        }, camera_id=camera_id)
+            "start_date": start,
+            "end_date": end,
+        }, camera_id=camera_id, batch_id=batch_id)
         if result.get("success"):
             _audit(
                 "plants.growcam_timelapse_started",
                 {
-                    "batch_id": camera.get("batch_id"),
+                    "batch_id": batch_id,
                     "frame_count": result.get("frame_count"),
                     "options": result.get("options"),
                 },
                 camera_id=camera_id,
             )
-            flash("Zeitraffer-Erstellung wurde im Hintergrund gestartet.", "success")
+            flash(f"Export mit {result['frame_count']} Bildern gestartet.", "success")
         else:
             flash(result.get("error") or "Zeitraffer konnte nicht gestartet werden.", "error")
-        return redirect(url_for("growcam_timelapse_page", camera_id=camera_id, create=1, _anchor="video-create"))
+        return redirect(url_for("growcam_timelapse_page", camera_id=camera_id,
+                                batch_id=batch_id, start_date=start, end_date=end,
+                                create=1, _anchor="video-create"))
 
     @app.get("/pflanzenmanagement/kamera/zeitraffer/<int:batch_id>/<filename>")
     def growcam_timelapse_video(batch_id, filename):
@@ -532,6 +552,37 @@ def register(app):
             download_name=frame.name if download else None,
         )
 
+    @app.post("/pflanzenmanagement/kamera/zeitraffer-bilder/<int:batch_id>/loeschen")
+    @permission_required("plants.edit")
+    def growcam_timelapse_frames_delete(batch_id):
+        camera = selected_camera()
+        camera_id = camera["camera_id"]
+        if not batch_id or (batch_id != camera.get("batch_id") and not get_batch(batch_id)):
+            abort(400)
+        try:
+            start, end = frame_date_range(request.form.get("start_date"), request.form.get("end_date"))
+        except ValueError:
+            abort(400)
+        names = request.form.getlist("filename")
+        if request.form.get("confirmed") != "1":
+            flash("Bitte das Löschen zuerst bestätigen.", "error")
+        else:
+            result = delete_timelapse_frames(batch_id, names, camera_id=camera_id)
+            deleted = result.get("deleted", [])
+            if deleted:
+                _audit("plants.growcam_timelapse_frames_deleted",
+                       {"batch_id": batch_id, "filenames": deleted, "count": len(deleted)},
+                       camera_id=camera_id)
+            if result["success"]:
+                flash("Ein Bild gelöscht." if len(deleted) == 1 else f"{len(deleted)} Bilder gelöscht.", "success")
+            else:
+                flash(result["error"], "error")
+        return redirect(url_for(
+            "growcam_timelapse_page", camera_id=camera_id, batch_id=batch_id,
+            frame_page=request.form.get("frame_page", type=int) or 1, frames=1,
+            start_date=start, end_date=end, _anchor="timelapse-frames",
+        ))
+
     @app.post("/pflanzenmanagement/kamera/zeitraffer-bild/<int:batch_id>/<filename>/loeschen")
     @permission_required("plants.edit")
     def growcam_timelapse_frame_delete(batch_id, filename):
@@ -562,7 +613,7 @@ def register(app):
                 "growcam_timelapse_page",
                 camera_id=camera_id,
                 batch_id=batch_id,
-                frame_page=request.form.get("frame_page", type=int) or 1,
+                frame_page=request.form.get("frame_page", type=int) or 1, frames=1, _anchor="timelapse-frames",
             )
         )
 

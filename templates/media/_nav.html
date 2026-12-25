@@ -1,6 +1,6 @@
 <nav class="pm-nav" aria-label="Mediennavigation">
     <a class="{{ 'active' if active_page == 'media' else '' }}" href="{{ url_for('plant_media_explorer') }}">Explorer</a>
     <a class="{{ 'active' if active_page == 'photos' else '' }}" href="{{ url_for('plant_photo_manager') }}">Foto-Manager</a>
-    <a class="{{ 'active' if active_page == 'camera' else '' }}" href="{{ url_for('growcam_page') }}">Kamera</a>
-    <a class="{{ 'active' if active_page == 'timelapse' else '' }}" href="{{ url_for('growcam_timelapse_page') }}">Zeitraffer</a>
+    <a class="{{ 'active' if active_page == 'camera' else '' }}" href="{{ url_for('growcam_page', camera_id=camera.camera_id if camera is defined and camera and active_page in ('camera', 'timelapse') else none) }}">Kamera</a>
+    <a class="{{ 'active' if active_page == 'timelapse' else '' }}" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id if camera is defined and camera and active_page in ('camera', 'timelapse') else none) }}">Zeitraffer</a>
 </nav>

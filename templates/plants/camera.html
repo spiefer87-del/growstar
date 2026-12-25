@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}GrowCam – Growstar{% endblock %}
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/plant-management.css') }}?v=3.16.36-camera3">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/growcam-tools.css') }}?v=3.18.25">
 <style>
 #growcam-frame.empty { min-height: 120px; }
 #growcam-interval[hidden], #growcam-placeholder[hidden] { display: none; }
@@ -13,8 +14,8 @@
     <div class="pm-heading-wrap">
         <a class="pm-back" href="{{ url_for('plant_media_explorer') }}">←</a>
         <div>
-            <h1 class="pm-title">📷 VIVOSUN GrowCam C4</h1>
-            <div class="pm-subtitle">Lokaler Livestream, Standbilder und direkte Videoaufnahmen · ohne VIVOSUN-Cloud</div>
+            <h1 class="pm-title">📷 {{ camera.name }}</h1>
+            <div class="pm-subtitle">{{ camera.tent_id }} · {{ camera.camera_id }} · Standbilder {{ "automatisch" if camera.auto_snapshots else "auf Abruf" }}</div>
         </div>
     </div>
     {% if has_permission('plants.edit') %}
@@ -39,11 +40,21 @@
 {% endwith %}
 
 <nav class="pm-photo-scope" aria-label="Kamera auswählen">
-{% for camera_item in cameras %}<a class="{{ 'active' if camera_item.camera_id == camera.camera_id else '' }}" href="{{ url_for('growcam_page', camera_id=camera_item.camera_id) }}">📷 {{ camera_item.name }} · {{ camera_item.tent_id }} · {{ camera_item.camera_id }}</a>{% endfor %}
+{% for camera_item in cameras %}<a class="{{ 'active' if camera_item.camera_id == camera.camera_id else '' }}" href="{{ url_for('growcam_page', camera_id=camera_item.camera_id) }}">📷 {{ camera_item.name }}<span class="gc-camera-name">{{ camera_item.tent_id }} · {{ camera_item.camera_id }}</span></a>{% endfor %}
 {% if has_permission('hardware.configure') %}
 <a href="{{ url_for('grow_control_connections', tent=camera.tent_id, camera='add', _anchor='growcam-connection') }}">＋ Kamera hinzufügen</a>
 {% endif %}
 </nav>
+
+<div class="gc-summary pm-card">
+    <div><strong>Zeitraffer · {{ camera_status.timelapse.frame_count }} Bilder</strong>
+        <div class="pm-help">{% if camera.auth_paused %}Zugriff pausiert{% elif not camera.enabled %}Kamera aus{% elif next_timelapse_capture %}Nächstes Bild am {{ next_timelapse_capture }} Uhr{% elif camera_status.timelapse_schedule.state == 'completed' %}Aufnahmeplan beendet{% else %}Keine Aufnahme geplant{% endif %}</div>
+    </div>
+    <div class="pm-actions">
+        <a class="pm-button" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id, plan=1, _anchor='timelapse-plan') }}">Aufnahmeplan</a>
+        {% if camera.batch_id %}<a class="pm-button" href="{{ url_for('growcam_timelapse_page', camera_id=camera.camera_id, frames=1, _anchor='timelapse-frames') }}">Bilder</a>{% endif %}
+    </div>
+</div>
 
 <section class="pm-grid">
     <article class="pm-card pm-span-8">
@@ -97,19 +108,22 @@
         </div>
     </article>
 
-    <article class="pm-card pm-span-4">
-        <div class="pm-card-head"><h2>⏺️ Videoaufnahme</h2><span id="growcam-recording-state" class="pm-status {{ '' if camera_status.recording else 'inactive' }}">{{ 'Aufnahme läuft' if camera_status.recording else 'Pausiert' if camera.auth_paused else 'Bereit' }}</span></div>
+    <details class="pm-card pm-span-4 pm-timelapse-panel" {{ 'open' if camera_status.recording or camera_status.recording_error else '' }}>
+        <summary class="pm-card-head"><h2>Videoaufnahme</h2><span id="growcam-recording-state" class="pm-status {{ '' if camera_status.recording else 'inactive' }}">{{ 'Aufnahme läuft' if camera_status.recording else 'Pausiert' if camera.auth_paused else 'Bereit' }}</span></summary>
         <div class="pm-card-body">
             {% if camera_status.recording_error %}<div class="pm-growcam-error">{{ camera_status.recording_error }}</div>{% endif %}
             {% if has_permission('plants.edit') %}<form class="pm-form" method="post" action="{{ url_for('growcam_recording_start') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="camera_id" value="{{ camera.camera_id }}"><label class="pm-field"><span class="pm-label">Dauer</span><select class="pm-select" name="duration_sec">{% for seconds,label in [(30,'30 Sekunden'),(60,'1 Minute'),(120,'2 Minuten'),(180,'3 Minuten'),(300,'5 Minuten'),(600,'10 Minuten')] %}<option value="{{ seconds }}">{{ label }}</option>{% endfor %}</select></label><label class="pm-field"><span class="pm-label">Durchgang</span><select class="pm-select" name="batch_id" required><option value="">Durchgang auswählen …</option>{% for batch in batches %}<option value="{{ batch.id }}">{{ batch.code }} · {{ batch.name }}</option>{% endfor %}</select></label><button id="growcam-record" class="pm-button primary" type="submit" {{ 'disabled' if camera_status.recording or not camera.enabled or camera.auth_paused else '' }}>⏺ Aufnahme starten</button></form>{% endif %}
             <p class="pm-help">Der originale 2K-RTSP-Videostream wird ohne erneute Kompression gespeichert.</p>
             {% if camera_recordings["items"] %}<div class="pm-actions"><a class="pm-button" href="{{ url_for('plant_media_explorer', kind='recordings') }}">{{ camera_recordings.total }} Aufnahmen verwalten</a></div>{% endif %}
         </div>
-    </article>
+    </details>
 
-    <article class="pm-card pm-span-12">
-        <div class="pm-card-head"><div><h2>Kamera und Livebild</h2><div class="pm-help">Netzwerkverbindung: {{ camera.host }}:{{ camera.port }}{{ camera.path }}</div></div><a class="pm-button" href="{{ url_for('grow_control_connections', tent=camera.tent_id, camera=camera.camera_id, _anchor='growcam-connection') }}">🔗 Verbindung bearbeiten</a></div>
+    <details class="pm-card pm-span-12 pm-timelapse-panel" {{ 'open' if not camera.enabled else '' }}>
+        <summary class="pm-card-head"><h2>Kamera und Livebild</h2><span class="pm-help">{{ camera.live_width }} px · {{ camera.live_fps }} Bilder/s</span></summary>
         <div class="pm-card-body">
+            {% if has_permission('hardware.configure') %}
+            <div class="gc-connection"><span class="pm-help">{{ camera.host }}:{{ camera.port }}{{ camera.path }}</span><a class="pm-button" href="{{ url_for('grow_control_connections', tent=camera.tent_id, camera=camera.camera_id, _anchor='growcam-connection') }}">Verbindung bearbeiten</a></div>
+            {% endif %}
             <form class="pm-form" method="post" action="{{ url_for('growcam_configure') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="camera_id" value="{{ camera.camera_id }}">
@@ -130,7 +144,7 @@
                 {% if has_permission('plants.edit') %}<button class="pm-button primary" type="submit">Konfiguration speichern</button>{% endif %}
             </form>
         </div>
-    </article>
+    </details>
 
 </section>
 </main>

@@ -43,6 +43,7 @@ DEFAULT_CONFIG = {
     "batch_id": None,
     "timelapse_enabled": False,
     "timelapse_interval_sec": 900,
+    "timelapse_start_time": "",
     "timelapse_start_at": None,
     "timelapse_end_at": None,
     "retention_days": 30,
@@ -281,6 +282,10 @@ def _normalize_config(data, camera_id=PRIMARY_CAMERA_ID):
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Der Zeitraffer-{label} ist ungültig.") from exc
 
+    clock = str(data.get("timelapse_start_time") or "").strip()
+    if clock and not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", clock):
+        raise ValueError("Bitte eine gültige Startuhrzeit wählen.")
+    result["timelapse_start_time"] = clock
     start_at = result["timelapse_start_at"]
     end_at = result["timelapse_end_at"]
     if start_at is not None and end_at is not None and end_at <= start_at:
@@ -646,16 +651,23 @@ def _archive_latest(config, captured_at):
     os.chmod(target, 0o640)
     _create_thumbnail(target, _thumbnail_dir(batch_id, camera_id) / target.name)
 
-    cutoff = captured_at - int(config.get("retention_days") or 120) * 86400
-    for old_frame in directory.glob("frame-*.jpg"):
-        try:
-            if old_frame.stat().st_mtime < cutoff:
-                old_frame.unlink()
-                thumbnail = _thumbnail_dir(batch_id, camera_id) / old_frame.name
-                if thumbnail.is_file():
-                    thumbnail.unlink()
-        except OSError:
-            pass
+    # Keep collecting new frames, but postpone pruning during export/deletion.
+    lock = _timelapse_lock_for(camera_id)
+    if not lock.acquire(blocking=False):
+        return target
+    try:
+        cutoff = captured_at - int(config.get("retention_days") or 120) * 86400
+        for old_frame in directory.glob("frame-*.jpg"):
+            try:
+                if old_frame.stat().st_mtime < cutoff:
+                    old_frame.unlink()
+                    thumbnail = _thumbnail_dir(batch_id, camera_id) / old_frame.name
+                    if thumbnail.is_file():
+                        thumbnail.unlink()
+            except OSError:
+                pass
+    finally:
+        lock.release()
     return target
 
 
@@ -679,16 +691,55 @@ def next_timelapse_capture_label(config):
     return time.strftime("%d.%m.%Y, %H:%M", time.localtime(next_at)) if next_at else None
 
 
-def timelapse_frame_days(batch_id, *, camera_id=PRIMARY_CAMERA_ID):
-    """Compatibility with older media views showing counts by local day."""
-    counts = {}
-    if not batch_id:
-        return counts
-    for frame in _batch_dir(batch_id, camera_id).glob("frame-*.jpg"):
+def frame_date_range(start_date=None, end_date=None):
+    dates = []
+    for value in (start_date, end_date):
+        value = str(value or "").strip()
         try:
-            day = time.strftime("%Y-%m-%d", time.localtime(frame.stat().st_mtime))
-        except OSError:
-            continue
+            if value and datetime.date.fromisoformat(value).isoformat() != value:
+                raise ValueError
+        except ValueError:
+            raise ValueError("Bitte ein gültiges Datum wählen.") from None
+        dates.append(value)
+    start, end = dates
+    if start and end and start > end:
+        raise ValueError("Das Enddatum liegt vor dem Startdatum.")
+    return start, end
+
+
+def _frame_index(batch_id, camera_id):
+    """Use the Pi's local calendar day for the archive, preview count and export."""
+    if not batch_id:
+        return
+    directory = _batch_dir(batch_id, camera_id)
+    if directory.is_symlink():
+        return
+    if not directory.is_dir():
+        return
+    with os.scandir(directory) as entries:
+        for frame in entries:
+            if not _safe_media_name(frame.name, prefix="frame-", suffix=".jpg"):
+                continue
+            try:
+                if not frame.is_file(follow_symlinks=False):
+                    continue
+                stat = frame.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            local = time.localtime(stat.st_mtime)
+            yield {"filename": frame.name, "captured_at": stat.st_mtime,
+                   "size_bytes": stat.st_size, "day": time.strftime("%Y-%m-%d", local),
+                   "clock": time.strftime("%H:%M:%S", local)}
+
+
+def _in_range(frame, start, end):
+    return (not start or frame["day"] >= start) and (not end or frame["day"] <= end)
+
+
+def timelapse_frame_days(batch_id, *, camera_id=PRIMARY_CAMERA_ID):
+    counts = {}
+    for frame in _frame_index(batch_id, camera_id):
+        day = frame["day"]
         counts[day] = counts.get(day, 0) + 1
     return counts
 
@@ -735,6 +786,14 @@ def timelapse_schedule_snapshot(config=None, *, camera_id=None, now=None, last_a
     # Alte Konfigurationen ohne Startzeit bleiben kompatibel und werden an
     # echten Unix-Zeitgrenzen ausgerichtet, statt nach jedem Restart zu driften.
     anchor = start_at if start_at is not None else 0
+    if start_at is None and config.get("timelapse_start_time"):
+        # A local clock sets the phase of the interval, not a daily on/off window.
+        hour, minute = map(int, config["timelapse_start_time"].split(":"))
+        today = datetime.datetime.fromtimestamp(now).replace(
+            hour=hour, minute=minute, second=0, microsecond=0)
+        anchor = int(today.timestamp())
+        if anchor > now:
+            anchor = int((today - datetime.timedelta(days=1)).timestamp())
     due_at = None
     next_capture_at = None
     if enabled and now >= anchor and (end_at is None or now <= end_at + 60):
@@ -995,6 +1054,7 @@ def status_snapshot(camera_id=None):
     latest_image = latest_image_path(camera_id)
     with _config_lock:
         status = dict(status_ref)
+    _render_progress(camera_id, status)
     status["auth_paused"] = bool(config.get("auth_paused"))
     if status["auth_paused"]:
         status["last_error"] = _pause_message(config)
@@ -1189,29 +1249,21 @@ def growcam_storage_summary():
     return totals
 
 
-def list_timelapse_frames(batch_id, *, camera_id=PRIMARY_CAMERA_ID, page=1, per_page=24):
-    if not batch_id:
-        return {"items": [], "page": 1, "pages": 0, "total": 0}
-    try:
-        frames = sorted(_batch_dir(batch_id, camera_id).glob("frame-*.jpg"), reverse=True)
-    except (OSError, TypeError, ValueError):
-        frames = []
+def list_timelapse_frames(batch_id, *, camera_id=PRIMARY_CAMERA_ID, page=1, per_page=24,
+                          start_date=None, end_date=None):
+    start, end = frame_date_range(start_date, end_date)
+    frames, counts = [], {}
+    for item in _frame_index(batch_id, camera_id):
+        counts[item["day"]] = counts.get(item["day"], 0) + 1
+        if _in_range(item, start, end):
+            frames.append(item)
+    frames.sort(key=lambda f: (f["captured_at"], f["filename"]), reverse=True)
     per_page = max(6, min(int(per_page), 60))
     pages = (len(frames) + per_page - 1) // per_page
     page = max(1, min(int(page), pages or 1))
-    start = (page - 1) * per_page
-    items = []
-    for frame in frames[start:start + per_page]:
-        try:
-            stat = frame.stat()
-        except OSError:
-            continue
-        items.append({
-            "filename": frame.name,
-            "captured_at": stat.st_mtime,
-            "size_bytes": stat.st_size,
-        })
-    return {"items": items, "page": page, "pages": pages, "total": len(frames)}
+    offset = (page - 1) * per_page
+    return {"items": frames[offset:offset + per_page], "page": page, "pages": pages,
+            "total": len(frames), "day_counts": counts}
 
 
 def list_all_timelapse_frames(*, camera_id=None, page=1, per_page=24):
@@ -1273,20 +1325,41 @@ def resolve_timelapse_frame(batch_id, filename, *, camera_id=PRIMARY_CAMERA_ID, 
     return target
 
 
-def delete_timelapse_frame(batch_id, filename, *, camera_id=PRIMARY_CAMERA_ID):
-    if _timelapse_lock_for(camera_id).locked():
-        return {"success": False, "error": "Während der Videoerstellung können keine Bilder gelöscht werden."}
-    frame = resolve_timelapse_frame(batch_id, filename, camera_id=camera_id)
-    if frame is None:
-        return {"success": False, "error": "Zeitrafferbild wurde nicht gefunden."}
-    thumbnail = _thumbnail_dir(batch_id, camera_id) / frame.name
+def delete_timelapse_frames(batch_id, filenames, *, camera_id=PRIMARY_CAMERA_ID):
+    """Check all submitted names before removing any file. Never expand patterns."""
+    names = list(dict.fromkeys(filenames))
+    if not 1 <= len(names) <= 60:
+        return {"success": False, "error": "Bitte 1 bis 60 Bilder auswählen."}
+    lock = _timelapse_lock_for(camera_id)
+    if not lock.acquire(blocking=False):
+        return {"success": False, "error": "Archiv belegt. Bitte die Videoerstellung oder Bearbeitung abwarten."}
+    deleted = []
     try:
-        frame.unlink()
-        if thumbnail.is_file():
-            thumbnail.unlink()
-    except OSError as exc:
-        return {"success": False, "error": f"Zeitrafferbild konnte nicht gelöscht werden: {exc}"}
-    return {"success": True, "filename": frame.name}
+        folder = _batch_dir(batch_id, camera_id)
+        thumbs = _thumbnail_dir(batch_id, camera_id)
+        if folder.is_symlink() or thumbs.is_symlink():
+            return {"success": False, "error": "Ungültiges Bildarchiv."}
+        for name in names:
+            if (not _safe_media_name(name, prefix="frame-", suffix=".jpg")
+                    or (folder / name).is_symlink() or not (folder / name).is_file()):
+                return {"success": False, "error": "Auswahl veraltet oder ungültig. Es wurde nichts gelöscht."}
+        for name in names:
+            (folder / name).unlink()
+            deleted.append(name)
+            (thumbs / name).unlink(missing_ok=True)
+        return {"success": True, "deleted": deleted}
+    except OSError:
+        return {"success": False, "deleted": deleted,
+                "error": f"Dateifehler. {len(deleted)} von {len(names)} Bildern entfernt. Bitte Archiv prüfen."}
+    finally:
+        lock.release()
+
+
+def delete_timelapse_frame(batch_id, filename, *, camera_id=PRIMARY_CAMERA_ID):
+    result = delete_timelapse_frames(batch_id, [filename], camera_id=camera_id)
+    if result["success"]:
+        result["filename"] = filename
+    return result
 
 
 def _normalize_render_options(data):
@@ -1303,37 +1376,66 @@ def _normalize_render_options(data):
         raise ValueError("Die Videoauflösung ist ungültig.")
     if crf not in {18, 21, 23, 26, 28, 32}:
         raise ValueError("Die Videokompression ist ungültig.")
-    return {"video_fps": fps, "video_width": width, "video_crf": crf}
+    start, end = frame_date_range(data.get("start_date"), data.get("end_date"))
+    return {"video_fps": fps, "video_width": width, "video_crf": crf,
+            "start_date": start, "end_date": end}
 
 
-def _render_timelapse_worker(config, options):
+_progress_paths = {}
+
+
+def _render_progress(camera_id, status):
+    with _config_lock:
+        path = _progress_paths.get(camera_id)
+    if not path or not status.get("timelapse_rendering"):
+        return
+    try:
+        with path.open("rb") as stream:
+            stream.seek(max(0, os.fstat(stream.fileno()).st_size - 4096))
+            values = re.findall(rb"(?m)^frame= *([0-9]+)\r?\n", stream.read())
+        if values:
+            total = status["timelapse_total_frames"]
+            done = min(total, int(values[-1]))
+            status.update(timelapse_processed_frames=done, timelapse_progress=min(99, 100 * done // total),
+                          timelapse_stage="Video wird erstellt" if done < total else "Video wird gespeichert")
+    except OSError:
+        pass  # The worker may already have removed the temporary file.
+
+
+def _render_timelapse_worker(config, options, frames):
     camera_id = config["camera_id"]
     status = _status_for(camera_id)
     render_lock = _timelapse_lock_for(camera_id)
     batch_id = config["batch_id"]
     directory = _batch_dir(batch_id, camera_id)
-    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()) + f"-{time.time_ns() % 1_000_000_000:09d}"
     output = directory / f"timelapse-{stamp}.mp4"
     temp_output = directory / f".timelapse-{stamp}.mp4"
     try:
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
             raise RuntimeError("FFmpeg ist nicht installiert.")
-        process = subprocess.run(
-            [
-                ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-                "-framerate", str(options["video_fps"]),
-                "-pattern_type", "glob", "-i", str(directory / "frame-*.jpg"),
-                "-vf", f"scale={options['video_width']}:-2:force_original_aspect_ratio=decrease,format=yuv420p",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", str(options["video_crf"]),
-                "-movflags", "+faststart", str(temp_output),
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=600,
-            check=False,
-        )
+        # Relative, validated basenames only. No shell, wildcard, or user-supplied path.
+        with tempfile.TemporaryDirectory() as work, tempfile.NamedTemporaryFile(
+                mode="w", encoding="ascii", dir=directory, suffix=".ffconcat") as manifest:
+            manifest.write("ffconcat version 1.0\n")
+            for name in frames:
+                manifest.write(f"file {name}\n")
+            manifest.flush()
+            progress = Path(work) / "progress.txt"
+            with _config_lock:
+                _progress_paths[camera_id] = progress
+            process = subprocess.run(
+                [
+                    ffmpeg, "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+                    "-progress", str(progress), "-nostats", "-r", str(options["video_fps"]),
+                    "-f", "concat", "-safe", "1", "-i", manifest.name,
+                    "-vf", f"scale={options['video_width']}:-2:force_original_aspect_ratio=decrease,format=yuv420p",
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", str(options["video_crf"]),
+                    "-movflags", "+faststart", str(temp_output),
+                ],
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=600, check=False,
+            )
         if process.returncode != 0 or not temp_output.is_file():
             raise RuntimeError(_safe_error(process.stderr, _rtsp_url(config)))
         os.chmod(temp_output, 0o640)
@@ -1361,7 +1463,8 @@ def _render_timelapse_worker(config, options):
             dedupe_key=f"timelapse-video:{camera_id}:{batch_id}:{output.name}",
             metadata={
                 "durchgang": batch_id,
-                "bilder": len(list(directory.glob("frame-*.jpg"))),
+                "bilder": len(frames),
+                "von": options["start_date"], "bis": options["end_date"],
                 "bildrate": f"{options['video_fps']} Bilder/s",
                 "datei": output.name,
             },
@@ -1404,45 +1507,59 @@ def _render_timelapse_worker(config, options):
         except OSError:
             pass
         with _config_lock:
+            _progress_paths.pop(camera_id, None)
             status["timelapse_rendering"] = False
             status["render_options"] = None
+            if status["timelapse_error"]:
+                status["timelapse_stage"] = "Fehler"
+            else:
+                status.update(timelapse_progress=100, timelapse_processed_frames=len(frames),
+                              timelapse_stage="Fertig")
         render_lock.release()
 
 
-def start_timelapse_render(options=None, *, camera_id=None):
+def start_timelapse_render(options=None, *, camera_id=None, batch_id=None):
     config = public_config(camera_id)
     if config is None:
         return {"success": False, "error": "GrowCam wurde nicht gefunden."}
     camera_id = config["camera_id"]
     status = _status_for(camera_id)
     render_lock = _timelapse_lock_for(camera_id)
-    batch_id = config.get("batch_id")
-    if not batch_id:
-        return {"success": False, "error": "Der Kamera ist kein Durchgang zugeordnet."}
-    summary = timelapse_summary(batch_id, camera_id=camera_id)
-    if summary["frame_count"] < 2:
-        return {"success": False, "error": "Für ein Zeitraffer-Video werden mindestens zwei Aufnahmen benötigt."}
+    if batch_id is None:
+        batch_id = config.get("batch_id")
+    if not isinstance(batch_id, int) or batch_id < 1:
+        return {"success": False, "error": "Bitte einen Durchgang wählen."}
+    config = dict(config, batch_id=batch_id)
     try:
         render_options = _normalize_render_options(options)
     except ValueError as exc:
         return {"success": False, "error": str(exc)}
     if not render_lock.acquire(blocking=False):
-        return {"success": False, "error": "Ein Zeitraffer-Video wird bereits erstellt."}
-    with _config_lock:
-        status["timelapse_rendering"] = True
-        status["timelapse_error"] = None
-        status["render_options"] = dict(render_options)
-    threading.Thread(
-        target=_render_timelapse_worker,
-        args=(config, render_options),
-        name="growstar-growcam-timelapse",
-        daemon=True,
-    ).start()
-    return {
-        "success": True,
-        "frame_count": summary["frame_count"],
-        "options": render_options,
-    }
+        return {"success": False, "error": "Das Archiv wird gerade bearbeitet. Bitte kurz warten."}
+    started = False
+    try:
+        selected = sorted((item["captured_at"], item["filename"])
+                          for item in _frame_index(batch_id, camera_id)
+                          if _in_range(item, render_options["start_date"], render_options["end_date"]))
+        frames = tuple(name for _, name in selected)
+        if len(frames) < 2:
+            return {"success": False, "error": "Im gewählten Zeitraum werden mindestens zwei Bilder benötigt."}
+        with _config_lock:
+            status.update(timelapse_rendering=True, timelapse_error=None,
+                          render_options=dict(render_options, batch_id=batch_id),
+                          timelapse_total_frames=len(frames), timelapse_processed_frames=0,
+                          timelapse_progress=0, timelapse_stage="Bilder werden vorbereitet")
+        threading.Thread(target=_render_timelapse_worker, args=(config, render_options, frames),
+                         name="growstar-growcam-timelapse", daemon=True).start()
+        started = True
+        return {"success": True, "frame_count": len(frames), "options": render_options}
+    except (OSError, RuntimeError):
+        with _config_lock:
+            status.update(timelapse_rendering=False, render_options=None)
+        return {"success": False, "error": "Der Export konnte nicht gestartet werden."}
+    finally:
+        if not started:
+            render_lock.release()
 
 
 def _recording_files(camera_id, batch_id=None):
@@ -1759,7 +1876,7 @@ def growcam_loop():
             current_key = (
                 config.get("auto_snapshots"), config.get("interval_sec"),
                 config.get("timelapse_enabled"), config.get("timelapse_interval_sec"),
-                config.get("timelapse_start_at"), config.get("timelapse_end_at"),
+                config.get("timelapse_start_time"), config.get("timelapse_start_at"), config.get("timelapse_end_at"),
                 config.get("batch_id"), config.get("host"),
             )
             schedule = schedules.setdefault(camera_id, {
@@ -1802,6 +1919,8 @@ __all__ = (
     "create_camera",
     "delete_recording",
     "delete_timelapse_frame",
+    "delete_timelapse_frames",
+    "frame_date_range",
     "delete_timelapse_video",
     "growcam_storage_summary",
     "list_all_timelapse_frames",
